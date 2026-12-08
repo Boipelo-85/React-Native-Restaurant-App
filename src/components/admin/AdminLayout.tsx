@@ -21,7 +21,7 @@ export function AdminLayout({ title, description, children }: { title: string; d
     </View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
       <View style={styles.topbar}><Text style={styles.breadcrumb}>WORKSPACE  /  <Text style={styles.breadcrumbCurrent}>{title.toUpperCase()}</Text></Text><View style={styles.status}><View style={styles.statusDot}/><Text style={styles.statusText}>Administrator verified</Text></View></View>
-      <View style={styles.heading}><View><Text style={styles.title}>{title}</Text><Text style={styles.description}>{description}</Text></View><Text style={styles.date}>TODAY  ·  08 DEC 2026</Text></View>
+      <View style={styles.heading}><View><Text style={styles.title}>{title}</Text><Text style={styles.description}>{description}</Text></View><Text style={styles.date}>{new Date().toLocaleDateString('en-ZA', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()}</Text></View>
       {children}
     </ScrollView>
   </View>;
