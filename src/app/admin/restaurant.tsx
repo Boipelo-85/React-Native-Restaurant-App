@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { AppText as Text } from '@/components/common/AppText';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { getRestaurant, saveRestaurantDetails, type RestaurantDetails } from '@/services/restaurantService';
 

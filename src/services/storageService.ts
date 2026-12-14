@@ -1,22 +1,25 @@
-import { supabaseClient } from './supabaseClient';
+import { apiRequest } from './apiClient';
 
-function client() {
-  if (!supabaseClient) throw new Error('Supabase is not configured.');
-  return supabaseClient;
-}
+const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-/** Upload an image to the menu-images bucket. Database storage policies restrict writes to admins. */
-export async function uploadMenuImage(path: string, body: ArrayBuffer | Uint8Array, contentType: string): Promise<string> {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
-    throw new Error('Menu images must be JPEG, PNG, or WebP.');
-  }
-  const safePath = path.split('/').map(part => part.replace(/[^a-zA-Z0-9._-]/g, '-')).join('/');
-  const { error } = await client().storage.from('menu-images').upload(safePath, body, { contentType, upsert: false });
-  if (error) throw error;
-  return client().storage.from('menu-images').getPublicUrl(safePath).data.publicUrl;
+type UploadResult = { path: string; url: string };
+
+/** Uploads a menu image to the API's development media store (admin JWT required). */
+export async function uploadMenuImage(_path: string, body: ArrayBuffer | Uint8Array, contentType: string): Promise<string> {
+  if (!allowedImageTypes.has(contentType)) throw new Error('Menu images must be JPEG, PNG or WebP.');
+  const data = body instanceof Uint8Array
+    ? body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer
+    : body;
+  const result = await apiRequest<UploadResult>('/admin/menu-images', {
+    method: 'POST',
+    headers: { 'X-Content-Type': contentType },
+    body: data,
+  });
+  return result.url;
 }
 
 export async function deleteMenuImage(path: string): Promise<void> {
-  const { error } = await client().storage.from('menu-images').remove([path]);
-  if (error) throw error;
+  const filename = path.startsWith('http') ? new URL(path).pathname.split('/').pop() : path.split('/').pop();
+  if (!filename) return;
+  await apiRequest(`/admin/menu-images/${encodeURIComponent(filename)}`, { method: 'DELETE' });
 }

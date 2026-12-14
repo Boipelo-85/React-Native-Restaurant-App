@@ -1,61 +1,78 @@
-import { AppState, Platform } from 'react-native';
+import { apiRequest, clearSession, isApiConfigured, jsonBody, saveSession } from './apiClient';
 
-import { isSupabaseConfigured, supabaseClient } from './supabaseClient';
+export type ApiUser = {
+  id: string;
+  email: string;
+  name: string;
+  surname: string;
+  display_name: string;
+  contact_number: string;
+  address: string;
+  role: 'customer' | 'admin';
+};
 
-if (Platform.OS !== 'web' && supabaseClient) {
-  const client = supabaseClient;
-  AppState.addEventListener('change', state => {
-    if (state === 'active') client.auth.startAutoRefresh();
-    else client.auth.stopAutoRefresh();
-  });
-}
+type LoginResponse = {
+  user: ApiUser;
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+};
 
 export type AdminSignInResult = { ok: true } | { ok: false; message: string };
 
 export async function signInAdmin(email: string, password: string): Promise<AdminSignInResult> {
-  if (!isSupabaseConfigured || !supabaseClient) {
-    return { ok: false, message: 'Supabase is not configured. Add the project URL and publishable key to .env.local.' };
-  }
-
+  if (!isApiConfigured) return { ok: false, message: 'Restaurant API is not configured. Set EXPO_PUBLIC_API_URL in .env.local.' };
   try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email: email.trim(), password });
-    if (error || !data.user) return { ok: false, message: 'Email or password is incorrect.' };
-
-    const { data: profile, error: profileError } = await supabaseClient
-      .from('profiles')
-      .select('role')
-      .eq('id', data.user.id)
-      .single();
-
-    if (profileError || profile?.role !== 'admin') {
-      await supabaseClient.auth.signOut();
+    const session = await apiRequest<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: jsonBody({ email: email.trim(), password }),
+    }, { auth: false });
+    await saveSession(session);
+    if (session.user.role !== 'admin') {
+      await signOutAdmin();
       return { ok: false, message: 'This account does not have administrator access.' };
     }
     return { ok: true };
-  } catch {
-    return { ok: false, message: 'Could not reach the authentication service. Check your connection and try again.' };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not reach the restaurant API.';
+    return { ok: false, message };
   }
 }
 
+export async function registerCustomer(input: {
+  name: string;
+  surname: string;
+  contact_number: string;
+  address: string;
+  email: string;
+  password: string;
+}): Promise<ApiUser> {
+  const session = await apiRequest<LoginResponse>('/auth/register', {
+    method: 'POST',
+    body: jsonBody(input),
+  }, { auth: false });
+  await saveSession(session);
+  return session.user;
+}
+
 export async function verifyAdminAccess(): Promise<boolean> {
-  if (!isSupabaseConfigured || !supabaseClient) return false;
+  if (!isApiConfigured) return false;
   try {
-    const { data: { user }, error } = await supabaseClient.auth.getUser();
-    if (error || !user) return false;
-    const { data: profile, error: profileError } = await supabaseClient
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-    return !profileError && profile?.role === 'admin';
+    const result = await apiRequest<{ user: ApiUser }>('/auth/me');
+    return result.user.role === 'admin';
   } catch {
     return false;
   }
 }
 
 export async function signOutAdmin(): Promise<void> {
-  if (supabaseClient) await supabaseClient.auth.signOut();
+  try {
+    await apiRequest('/auth/logout', { method: 'POST' });
+  } catch {
+    // Clear local credentials even if the API is unavailable.
+  } finally {
+    await clearSession();
+  }
 }
 
-export { isSupabaseConfigured };
-
+export { isApiConfigured };

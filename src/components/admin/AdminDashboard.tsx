@@ -4,9 +4,8 @@ import {
     ActivityIndicator,
     Pressable,
     StyleSheet,
-    Text,
-    View,
-} from "react-native";
+    View, } from "react-native";
+import { AppText as Text } from '@/components/common/AppText';
 
 import { getDashboardData, type DashboardData } from "@/services/orderService";
 import { AdminLayout } from "./AdminLayout";

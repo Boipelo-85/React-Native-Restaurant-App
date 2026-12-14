@@ -17,10 +17,9 @@ import {
     Pressable,
     ScrollView,
     StyleSheet,
-    Text,
     TextInput,
-    View,
-} from "react-native";
+    View, } from "react-native";
+import { AppText as Text } from '@/components/common/AppText';
 
 export default function FoodsPage() {
   const [items, setItems] = useState<Food[]>([]);

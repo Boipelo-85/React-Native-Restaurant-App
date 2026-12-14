@@ -31,7 +31,17 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.*
 .env*.local
+!.env.example
+!.env.test.example
+!supabase/functions/.env.example
+supabase/functions/.env
+supabase/.env.local
+supabase/.env.test.local
+backend/.env
+backend/uploads/
 
 # typescript
 *.tsbuildinfo

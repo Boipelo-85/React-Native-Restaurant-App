@@ -1,23 +1,48 @@
 import { formatCurrency } from '@/utils/formatCurrency';
 import type { OrderStatus } from '@/types/order';
-import { supabaseClient } from './supabaseClient';
+import { apiRequest, jsonBody } from './apiClient';
 
-function client() {
-  if (!supabaseClient) throw new Error('Supabase is not configured.');
-  return supabaseClient;
+export type OrderLineInput = {
+  menu_item_id: string;
+  quantity: number;
+  option_ids?: string[];
+  special_instructions?: string;
+};
+
+export async function placeOrder(input: {
+  items: OrderLineInput[];
+  idempotencyKey: string;
+  fulfillmentType?: 'pickup' | 'delivery' | 'dine_in';
+  deliveryAddress?: Record<string, string>;
+  notes?: string;
+}) {
+  return apiRequest<{
+    order_id: string;
+    subtotal: number;
+    delivery_fee: number;
+    total: number;
+    currency: string;
+    order_status: OrderStatus;
+    payment_status: string;
+    created: boolean;
+  }>('/orders', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': input.idempotencyKey },
+    body: jsonBody({
+      items: input.items,
+      fulfillment_type: input.fulfillmentType ?? 'pickup',
+      delivery_address: input.deliveryAddress ?? {},
+      notes: input.notes ?? '',
+    }),
+  });
 }
 
 export async function listOrders() {
-  const { data, error } = await client().from('orders')
-    .select('id,order_number,customer_id,status,customer_name,customer_email,customer_phone,fulfillment_type,delivery_address,subtotal,total,currency,notes,created_at,profiles!orders_customer_id_fkey(display_name,email),order_items(id,item_name,unit_price,quantity,special_instructions),order_status_history(id,previous_status,new_status,changed_at)')
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+  return apiRequest<any[]>('/admin/orders');
 }
 
 export async function updateOrderStatus(id: string, status: OrderStatus): Promise<void> {
-  const { error } = await client().from('orders').update({ status }).eq('id', id);
-  if (error) throw error;
+  await apiRequest(`/admin/orders/${id}`, { method: 'PATCH', body: jsonBody({ status }) });
 }
 
 export type DashboardData = {
@@ -30,42 +55,39 @@ export type DashboardData = {
   recentOrders: { id: string; customer: string; itemCount: number; total: string; status: string }[];
 };
 
+type DashboardResponse = {
+  statistics: {
+    revenue: number;
+    order_count: number;
+    average_order_value: number;
+    pending_orders: number;
+  };
+  dailyRevenue: { day: string; total: number }[];
+  popularItems: { name: string; sold: number }[];
+  recentOrders: Array<{
+    order_number: number;
+    total: number | string;
+    profiles?: { display_name?: string; email?: string } | null;
+    order_items?: Array<{ quantity: number }>;
+    status: string;
+  }>;
+};
+
 export async function getDashboardData(): Promise<DashboardData> {
-  const database = client();
-  const [statisticsResult, revenueResult, popularResult, ordersResult] = await Promise.all([
-    database.rpc('admin_order_statistics'),
-    database.rpc('admin_revenue_by_day'),
-    database.rpc('admin_popular_items'),
-    database.from('orders')
-      .select('id,order_number,status,total,currency,created_at,profiles!orders_customer_id_fkey(display_name,email),order_items(quantity)')
-      .order('created_at', { ascending: false })
-      .limit(5),
-  ]);
-
-  if (statisticsResult.error) throw statisticsResult.error;
-  if (revenueResult.error) throw revenueResult.error;
-  if (popularResult.error) throw popularResult.error;
-  if (ordersResult.error) throw ordersResult.error;
-
-  const statistics = statisticsResult.data?.[0];
-  const recentOrders = (ordersResult.data ?? []).map(order => {
-    const profile = Array.isArray(order.profiles) ? order.profiles[0] : order.profiles;
-    return {
+  const data = await apiRequest<DashboardResponse>('/admin/analytics');
+  return {
+    revenueToday: formatCurrency(Number(data.statistics.revenue)),
+    ordersToday: Number(data.statistics.order_count),
+    averageOrderValue: formatCurrency(Number(data.statistics.average_order_value)),
+    pendingOrders: Number(data.statistics.pending_orders),
+    dailyRevenue: data.dailyRevenue,
+    popularItems: data.popularItems,
+    recentOrders: data.recentOrders.map(order => ({
       id: `#${order.order_number}`,
-      customer: profile?.display_name || profile?.email || 'Customer',
+      customer: order.profiles?.display_name || order.profiles?.email || 'Customer',
       itemCount: (order.order_items ?? []).reduce((sum, item) => sum + Number(item.quantity), 0),
       total: formatCurrency(Number(order.total)),
       status: order.status,
-    };
-  });
-
-  return {
-    revenueToday: formatCurrency(Number(statistics?.revenue ?? 0)),
-    ordersToday: Number(statistics?.order_count ?? 0),
-    averageOrderValue: formatCurrency(Number(statistics?.average_order_value ?? 0)),
-    pendingOrders: Number(statistics?.pending_orders ?? 0),
-    dailyRevenue: (revenueResult.data ?? []).map((row: { revenue_day: string; revenue: number | string }) => ({ day: String(row.revenue_day).slice(0, 10), total: Number(row.revenue) })),
-    popularItems: (popularResult.data ?? []).map((row: { item_name: string; quantity_sold: number | string }) => ({ name: row.item_name, sold: Number(row.quantity_sold) })),
-    recentOrders,
+    })),
   };
 }

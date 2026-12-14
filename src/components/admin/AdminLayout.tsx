@@ -1,5 +1,6 @@
 import { Link, router, usePathname } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '@/components/common/AppText';
 import type { ReactNode } from 'react';
 import { signOutAdmin } from '@/services/authService';
 

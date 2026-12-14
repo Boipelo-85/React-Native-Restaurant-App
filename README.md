@@ -1,56 +1,116 @@
-# Welcome to your Expo app 👋
+# Restaurant ordering app
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+This repository contains an Expo customer app, an admin dashboard route, and a Supabase backend for one restaurant. The backend uses Supabase Auth, Postgres/RLS, Storage and Edge Functions. Paystack is configured for ZAR. Do not put service role or Paystack secret keys in the app or commit them.
 
-## Get started
+## Local backend setup
 
-1. Install dependencies
+Install Docker Desktop and the Supabase CLI first. On Windows, install Docker Desktop, then in the repository run `npm install --save-dev supabase` to add the CLI locally (the CLI is not currently installed in this workspace). Start Docker, then from the repository root:
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sh
+npm install
+npx supabase start
+npx supabase status -o env
+npm run db:reset
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+`db:reset` recreates the local database, applies migrations in order and loads `supabase/seed.sql`. The seed creates one restaurant, six categories, 15 menu items and sample option groups/options.
 
-### Other setup steps
+Copy `.env.test.example` to `.env.test.local`. Fill `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` using the **local** values printed by `supabase status -o env`. Keep the fake local Paystack values from the example for webhook tests. The test runner refuses non-loopback Supabase URLs and never loads `.env` or any production secret file.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+In another terminal run local Edge Functions:
 
-## Learn more
+```sh
+npm run functions:serve
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Then run the authenticated API suite:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```sh
+npm run test:backend
+```
 
-## Join the community
+The suite creates confirmed test identities with the local Auth Admin API, signs in through the local password grant, reports each assertion as PASS/FAIL, and cleans up users/orders/cards in `finally`. Tests that require the Edge Functions server (foreign-card rejection and webhook signature/idempotency) need `functions:serve` running. Do not use hosted project keys. Docker and the Supabase CLI are required; without them the suite cannot be run against a database.
 
-Join our community of developers creating universal apps.
+To inspect local tables, open Supabase Studio at `http://127.0.0.1:54323`. Stop the stack with `npx supabase stop`.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Paystack local and hosted setup
+
+For production/staging, set `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and optional `PAYSTACK_CALLBACK_URL` with Supabase secrets (or the project dashboard). The webhook signing secret is generated in Paystack under Developers → API configuration. The endpoint is `https://<project-ref>.supabase.co/functions/v1/paystack-webhook`. For a local stack, use only fake/test credentials in the ignored `.env.test.local` file. Do not copy production keys there.
+
+For a local Paystack webhook delivery experiment, expose only the local webhook endpoint with a tunnel, for example `ngrok http 54321`, then configure Paystack's test webhook URL to `https://<tunnel-host>/functions/v1/paystack-webhook`. This manual tunnel step is not needed by the authenticated test script and is not run automatically.
+
+For hosted deployment, apply the reviewed migration set and seed strategy to the intended project, set secrets via `supabase secrets set`, deploy functions with `supabase functions deploy <function-name>`, and configure the Paystack test webhook URL. This repository work does not deploy to a hosted project.
+
+## Data model
+
+```mermaid
+erDiagram
+  AUTH_USERS ||--|| PROFILES : has
+  PROFILES ||--o{ PAYMENT_METHODS : saves
+  PROFILES ||--o{ ORDERS : places
+  RESTAURANT_INFO ||--o{ ORDERS : configures
+  CATEGORIES ||--o{ FOOD_ITEMS : groups
+  FOOD_ITEMS ||--o{ FOOD_OPTION_GROUPS : offers
+  FOOD_OPTION_GROUPS ||--o{ FOOD_OPTIONS : contains
+  ORDERS ||--|{ ORDER_ITEMS : snapshots
+  ORDERS ||--o| PAYMENT_TRANSACTIONS : paid_by
+  ORDERS ||--o{ ORDER_STATUS_HISTORY : records
+  PAYMENT_TRANSACTIONS ||--o{ PAYMENT_WEBHOOK_EVENTS : receives
+```
+
+Auth user deletion sets `orders.customer_id` to NULL but preserves customer name, surname, phone, item, option and price snapshots for order history. Card rows contain provider authorization tokens and masked display fields only; never a full PAN or CVV.
+
+## Backend API reference
+
+All database tables are in `public`. RLS is enabled; service-role access is limited to Edge Functions and local test setup. Supabase Auth uses email/password sessions. `is_admin()` reads the trusted profile role; signup metadata cannot set it.
+
+| Table | Purpose | Client access |
+|---|---|---|
+| `profiles` | Auth-linked customer/admin profile and contact snapshots | Signed-in user reads own; may update name, surname, contact number and address. Admin role is not client-writable. |
+| `payment_methods` | Provider authorization token plus masked card metadata | User reads masked columns, changes default through RPC, deletes own. Insert/token is Edge Function only. |
+| `restaurant_info` | Singleton restaurant settings, open state, currency and delivery fee | Public reads open restaurant; admins manage. |
+| `categories` | Menu groups | Public reads active; admins manage. |
+| `food_items` | Menu items/prices/images/availability | Public reads available; admins manage. |
+| `food_option_groups` | Per-item required/optional option rules and selection bounds | Public reads groups for available food; admins manage. |
+| `food_options` | Option names and server-priced extras/sides | Public reads available options; admins manage. |
+| `orders` | Order lifecycle, customer snapshots, totals and idempotency key | Customer reads own, admin reads all. No client insert or direct update. |
+| `order_items` | Immutable item, option, category and price snapshots | Customer reads own, admin reads all. No client insert/update. |
+| `payment_transactions` | Paystack reference, amount, status, checkout link and optional saved-card relation | Customer reads own transaction; server updates only. |
+| `order_status_history` | Status transition audit trail | Customer reads own, admin reads all; trigger writes. |
+| `payment_webhook_events` | Webhook event deduplication ledger | No client access; service role only. |
+
+| RPC / function | Inputs → output | Caller |
+|---|---|---|
+| `is_admin()` | none → boolean | Authenticated/anon safe helper |
+| `place_order(p_items,p_idempotency_key,p_fulfillment_type,p_delivery_address,p_notes)` | JSON item list → order id/number and server totals | Signed-in customer |
+| `set_default_payment_method(p_payment_method_id)` | card UUID → void | Signed-in owner |
+| `cancel_my_order(p_order_id)` | order UUID → void | Owner, only pending/unpaid |
+| `admin_update_order_status(p_order_id,p_status)` | order UUID/status → void | Admin; validates allowed lifecycle and paid cancellation |
+| `mark_order_payment(p_order_id,p_provider_reference,p_status,p_amount,p_currency)` | verified payment fields → void | Service role only |
+| `admin_sales_per_day(p_days)` | 1–90 days → date/revenue rows | Admin only; non-admin gets no rows; Johannesburg calendar |
+| `admin_orders_per_day(p_days)` | 1–90 days → date/count rows | Admin only; non-admin gets no rows |
+| `admin_best_selling_items(p_days,p_limit)` | range/limit → item/count rows | Admin only; non-admin gets no rows |
+| `admin_revenue_by_category(p_days)` | days → category/revenue rows | Admin only; non-admin gets no rows; successful payments only |
+| `admin_orders_by_status()` | none → status/count rows | Admin only; non-admin gets no rows |
+| `create_profile_for_new_user()` | Auth trigger → profile row | Auth trigger only |
+| `set_updated_at()` / `enforce_order_status_transition()` / `prevent_restaurant_singleton_delete()` | trigger inputs → updated record or guarded deletion | Database triggers only |
+
+| Edge Function | Input → output | Caller |
+|---|---|---|
+| `paystack-initialize` | `{order_id,payment_method_id?,idempotency_key?}` → checkout URL or charge result | Signed-in owner of order |
+| `paystack-verify` | `{reference}` → verified provider status | Signed-in owner of transaction |
+| `paystack-webhook` | Paystack signed raw event → acknowledgement | Paystack; signature required |
+| `paystack-add-card` | `{reference,set_default?}` → masked saved card | Signed-in owner with verified successful charge |
+| `delete-my-account` | no body → `{deleted:true}` | Signed-in user; preserves order snapshots |
+
+Paystack initializes/charges on the server, compares amount in minor units and currency, verifies success with Paystack before marking paid, and deduplicates webhook event IDs. The webhook uses the timestamped `Paystack-Signature` when configured and supports legacy `x-paystack-signature` while the secret key is active. Card data is never accepted from the client.
+
+## Auth abuse and account notes
+
+Use Supabase Auth's configured email/password rate limits and CAPTCHA/abuse controls for public sign-up, keep local and hosted rate limits aligned, and do not expose service-role credentials. The test suite creates disposable confirmed accounts only in the local stack. Email changes should use the Supabase Auth update-user flow and its verification policy, not a direct profile email update. Sign-out is handled by the Auth client; account deletion is an explicit Edge Function.
+
+## Project scripts
+
+- `npm run db:reset` — local destructive reset/reseed; never points at hosted project.
+- `npm run functions:serve` — serve functions using ignored local test env file.
+- `npm run test:backend` — authenticated tests against loopback Supabase only.

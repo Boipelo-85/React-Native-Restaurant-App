@@ -1,6 +1,7 @@
 import { Redirect, Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { AppText as Text } from '@/components/common/AppText';
 
 import { verifyAdminAccess } from "@/services/authService";
 

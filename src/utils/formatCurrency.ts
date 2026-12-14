@@ -1,5 +1,4 @@
-const currencyFormatter = new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' });
-export function formatCurrency(amount: number): string {
+export function formatCurrency(amount: number, currency = 'ZAR'): string {
   if (!Number.isFinite(amount)) throw new RangeError('Amount must be a finite number.');
-  return currencyFormatter.format(amount);
+  return new Intl.NumberFormat('en-ZA', { style: 'currency', currency }).format(amount);
 }

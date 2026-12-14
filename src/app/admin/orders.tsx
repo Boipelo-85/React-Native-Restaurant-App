@@ -5,10 +5,9 @@ import {
     ActivityIndicator,
     Pressable,
     StyleSheet,
-    Text,
     TextInput,
-    View,
-} from "react-native";
+    View, } from "react-native";
+import { AppText as Text } from '@/components/common/AppText';
 
 const statuses = [
   "pending",
