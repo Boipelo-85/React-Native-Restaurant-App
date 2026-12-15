@@ -1,63 +1,115 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
-
+import { AuthDivider, GoogleButton } from '@/components/auth/GoogleButton';
+import { AuthField } from '@/components/auth/AuthField';
 import { CustomerPage } from '@/components/customer/CustomerPage';
-import { signInCustomer } from '@/services/customerAuthService';
 import { isSupabaseConfigured } from '@/services/supabaseClient';
+import {
+  customerProfileIsComplete,
+  signInCustomer,
+  signInCustomerWithGoogle,
+  type CustomerProfile,
+} from '@/services/customerAuthService';
+import { validateLoginEmail } from '@/utils/authValidation';
 
 export default function SignInScreen() {
-  const { next } = useLocalSearchParams<{ next?: string }>();
-  const [email, setEmail] = useState('');
+  const { next, email: initialEmail } = useLocalSearchParams<{ next?: string; email?: string }>();
+  const [email, setEmail] = useState(initialEmail ?? '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [touched, setTouched] = useState(false);
   const [error, setError] = useState('');
+  const emailRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const emailError = touched ? validateLoginEmail(email) : undefined;
+
+  const destination = next === 'checkout' ? '/checkout' : '/';
+  function routeForProfile(profile: CustomerProfile) {
+    if (!customerProfileIsComplete(profile)) {
+      router.replace({ pathname: '/complete-profile', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
+      return;
+    }
+    router.replace(destination);
+  }
 
   async function submit() {
-    setBusy(true); setError('');
+    setTouched(true);
+    setError('');
+    if (validateLoginEmail(email) || !password) {
+      if (!password) setError('Enter your password.');
+      return;
+    }
+    setBusy(true);
     try {
-      await signInCustomer(email, password);
-      router.replace(next === 'checkout' ? '/checkout' : '/account');
+      routeForProfile(await signInCustomer(email, password));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'We could not sign you in.');
-    } finally { setBusy(false); }
+      setError(reason instanceof Error ? reason.message : 'Email or password is incorrect.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueWithGoogle() {
+    setGoogleBusy(true);
+    setError('');
+    try {
+      const callback = Linking.createURL('auth/callback', { queryParams: { next: next === 'checkout' ? 'checkout' : 'home' } });
+      const profile = await signInCustomerWithGoogle(callback);
+      if (!profile) {
+        setError('Google sign-in was cancelled. You can try again when you are ready.');
+        return;
+      }
+      routeForProfile(profile);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Google sign-in failed. Please try again.');
+    } finally {
+      setGoogleBusy(false);
+    }
   }
 
   return (
-    <CustomerPage>
+    <CustomerPage keyboardAware contentStyle={styles.pageContent}>
       <View style={styles.card}>
-        <Text style={styles.kicker}>WELCOME BACK</Text>
-        <Text style={styles.title}>Sign in</Text>
-        <Text style={styles.copy}>Sign in to place orders and keep track of your favourites.</Text>
-        <Text style={styles.label}>EMAIL ADDRESS</Text>
-        <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com" placeholderTextColor="#9b9085" style={styles.input} accessibilityLabel="Email address" />
-        <Text style={styles.label}>PASSWORD</Text>
-        <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" placeholder="Your password" placeholderTextColor="#9b9085" style={styles.input} onSubmitEditing={() => void submit()} accessibilityLabel="Password" />
+        <View style={styles.brandMark}><Text style={styles.brandLetter}>F</Text></View>
+        <Text style={styles.eyebrow}>WELCOME BACK</Text>
+        <Text style={styles.title}>Log in</Text>
+        <Text style={styles.subtitle}>Log in to place an order and keep your details together.</Text>
+        <AuthField ref={emailRef} label="Email" value={email} onChangeText={setEmail} error={emailError} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="next" onBlur={() => setTouched(true)} onSubmitEditing={() => passwordRef.current?.focus()} />
+        <AuthField ref={passwordRef} label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" returnKeyType="done" onSubmitEditing={() => void submit()} />
+        <View style={styles.forgotRow}><View /><Link href="/forgot-password" style={styles.forgot}>Forgot password?</Link></View>
+        {!isSupabaseConfigured ? <Text style={styles.notice}>Connect the app to Supabase using its project URL and publishable key.</Text> : null}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        {!isSupabaseConfigured && <Text style={styles.notice}>Supabase isn’t connected. Add the public Supabase URL and anon key to your local app environment.</Text>}
-        <Pressable disabled={busy || !email || !password || !isSupabaseConfigured} onPress={() => void submit()} style={[styles.button, (busy || !email || !password || !isSupabaseConfigured) && styles.disabled]}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign in securely</Text>}
+        <Pressable accessibilityRole="button" disabled={busy || !isSupabaseConfigured} onPress={() => void submit()} style={[styles.primaryButton, (busy || !isSupabaseConfigured) && styles.disabled]}>
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Log in</Text>}
         </Pressable>
-        <View style={styles.bottom}><Text style={styles.bottomText}>New here? </Text><Link href={{ pathname: '/sign-up', params: { next: next === 'checkout' ? 'checkout' : 'account' } }} style={styles.link}>Create an account</Link></View>
+        <AuthDivider />
+        <GoogleButton busy={googleBusy} onPress={() => void continueWithGoogle()} />
+        <View style={styles.footer}><Text style={styles.footerCopy}>New here? </Text><Link href={{ pathname: '/sign-up', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} style={styles.footerLink}>Create an account</Link></View>
       </View>
     </CustomerPage>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderColor: '#eee7de', borderWidth: 1, borderRadius: 20, padding: 22, marginTop: 5 },
-  kicker: { color: '#a44a36', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
-  title: { color: '#302721', fontSize: 28, fontWeight: '900', marginTop: 5 },
-  copy: { color: '#82766c', fontSize: 12, lineHeight: 18, marginTop: 5, marginBottom: 18 },
-  label: { color: '#766a60', fontSize: 9, letterSpacing: 1, fontWeight: '800', marginBottom: 6, marginTop: 11 },
-  input: { height: 46, paddingHorizontal: 12, borderRadius: 10, borderColor: '#e5dbcf', borderWidth: 1, backgroundColor: '#fffdf9', color: '#302721', fontSize: 13 },
-  button: { minHeight: 47, backgroundColor: '#a74631', borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 17 },
-  disabled: { opacity: 0.52 },
-  buttonText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  error: { color: '#9a382b', fontSize: 11, lineHeight: 16, marginTop: 10 },
-  notice: { color: '#7c633b', backgroundColor: '#f8f1e6', fontSize: 10, lineHeight: 15, padding: 10, borderRadius: 9, marginTop: 10 },
-  bottom: { flexDirection: 'row', justifyContent: 'center', marginTop: 17 },
-  bottomText: { color: '#82766c', fontSize: 11 },
-  link: { color: '#a3422e', fontSize: 11, fontWeight: '800' },
+  pageContent: { paddingTop: 18, paddingBottom: 36 },
+  card: { width: '100%', maxWidth: 450, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 24, padding: 24, borderColor: '#e0e8f1', borderWidth: 1, shadowColor: '#193552', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
+  brandMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 10 },
+  brandLetter: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  eyebrow: { color: '#6a7d92', textAlign: 'center', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
+  title: { color: '#1f2c3b', textAlign: 'center', fontSize: 27, fontWeight: '800', marginTop: 7 },
+  subtitle: { color: '#738194', textAlign: 'center', fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 15 },
+  forgotRow: { minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  forgot: { color: '#208AEF', fontSize: 11, fontWeight: '700', paddingVertical: 10 },
+  primaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF', marginTop: 7 },
+  primaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  disabled: { opacity: 0.55 },
+  notice: { color: '#52697e', backgroundColor: '#edf5fc', padding: 11, borderRadius: 10, fontSize: 11, lineHeight: 16, marginTop: 10 },
+  error: { color: '#a82e2e', backgroundColor: '#fff0ef', padding: 10, borderRadius: 9, fontSize: 11, lineHeight: 16, marginTop: 10 },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 17 },
+  footerCopy: { color: '#738194', fontSize: 11 },
+  footerLink: { color: '#208AEF', fontSize: 11, fontWeight: '800' },
 });

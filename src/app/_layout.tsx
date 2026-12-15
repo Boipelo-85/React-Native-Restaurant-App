@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
+import * as WebBrowser from 'expo-web-browser';
 import { useColorScheme } from 'react-native';
 import { Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold } from '@expo-google-fonts/poppins';
 
@@ -8,6 +9,7 @@ import { AnimatedSplashOverlay } from '@/components/common/animated-icon';
 import { CartProvider } from '@/store/cart-context';
 
 SplashScreen.preventAutoHideAsync();
+WebBrowser.maybeCompleteAuthSession();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -27,6 +29,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="admin" />
           <Stack.Screen name="admin-sign-in" />
+          <Stack.Screen name="auth/callback" />
         </Stack>
       </CartProvider>
     </ThemeProvider>

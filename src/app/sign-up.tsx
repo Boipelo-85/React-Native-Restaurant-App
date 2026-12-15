@@ -1,79 +1,195 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
-
+import { AuthDivider, GoogleButton } from '@/components/auth/GoogleButton';
+import { AuthField } from '@/components/auth/AuthField';
 import { CustomerPage } from '@/components/customer/CustomerPage';
-import { registerCustomer } from '@/services/customerAuthService';
 import { isSupabaseConfigured } from '@/services/supabaseClient';
+import {
+  customerProfileIsComplete,
+  getSignedInCustomer,
+  registerCustomer,
+  resendCustomerConfirmation,
+  signInCustomerWithGoogle,
+  type CustomerProfile,
+} from '@/services/customerAuthService';
+import { hasValidationErrors, validateRegistration, type RegistrationFields } from '@/utils/authValidation';
+
+const emptyForm: RegistrationFields = {
+  name: '', surname: '', contact_number: '', address: '', email: '', password: '', confirmPassword: '',
+};
 
 export default function SignUpScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
-  const [form, setForm] = useState({ name: '', surname: '', contact_number: '', address: '', email: '', password: '' });
+  const [form, setForm] = useState(emptyForm);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const change = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
+  const [notice, setNotice] = useState('');
+  const [confirmationEmail, setConfirmationEmail] = useState('');
+  const [resendBusy, setResendBusy] = useState(false);
+  const surnameRef = useRef<TextInputInstance>(null);
+  const contactNumberRef = useRef<TextInputInstance>(null);
+  const addressRef = useRef<TextInputInstance>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const confirmPasswordRef = useRef<TextInputInstance>(null);
+  const errors = validateRegistration(form, acceptedPrivacy);
+  const change = (field: keyof RegistrationFields, value: string) => setForm((current) => ({ ...current, [field]: value }));
+  const destination = next === 'checkout' ? '/checkout' : '/';
 
-  async function submit() {
-    if (Object.values(form).some((value) => !value.trim())) { setError('Please fill in every field.'); return; }
-    if (form.password.length < 8) { setError('Choose a password with at least 8 characters.'); return; }
-    setBusy(true); setError(''); setMessage('');
-    try {
-      const result = await registerCustomer(form);
-      if (result.confirmationRequired) {
-        setMessage('Your account is ready. Check your email to confirm it, then sign in.');
-      } else {
-        router.replace(next === 'checkout' ? '/checkout' : '/account');
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'We could not create your account.');
-    } finally { setBusy(false); }
+  function routeForProfile(profile: CustomerProfile) {
+    if (!customerProfileIsComplete(profile)) {
+      router.replace({ pathname: '/complete-profile', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
+      return;
+    }
+    router.replace(destination);
   }
 
+  async function submit() {
+    setSubmitted(true);
+    setError('');
+    setNotice('');
+    if (hasValidationErrors(errors)) return;
+    setBusy(true);
+    try {
+      const result = await registerCustomer({
+        name: form.name.trim(),
+        surname: form.surname.trim(),
+        contact_number: form.contact_number.trim(),
+        address: form.address.trim(),
+        email: form.email.trim(),
+        password: form.password,
+      });
+      if (result.confirmationRequired) {
+        setConfirmationEmail(form.email.trim());
+        setNotice('Check your email to confirm your account. Then return here to sign in.');
+      } else if (result.profile) {
+        routeForProfile(result.profile);
+      } else {
+        const customer = await getSignedInCustomer();
+        if (customer) routeForProfile(customer.profile);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'We could not create your account. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueWithGoogle() {
+    setGoogleBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const callback = Linking.createURL('auth/callback', { queryParams: { next: next === 'checkout' ? 'checkout' : 'home' } });
+      const profile = await signInCustomerWithGoogle(callback);
+      if (!profile) {
+        setNotice('Google sign-in was cancelled. You can try again when you are ready.');
+        return;
+      }
+      routeForProfile(profile);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Google sign-in failed. Please try again.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    if (!confirmationEmail) return;
+    setResendBusy(true);
+    setError('');
+    try {
+      await resendCustomerConfirmation(confirmationEmail);
+      setNotice('If that address has a pending account, a confirmation email is on its way.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'We could not resend the email. Please try again later.');
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
+  const show = (field: keyof RegistrationFields) => submitted ? errors[field] : undefined;
+
   return (
-    <CustomerPage>
+    <CustomerPage keyboardAware contentStyle={styles.pageContent}>
       <View style={styles.card}>
-        <Text style={styles.kicker}>JOIN THE TABLE</Text>
-        <Text style={styles.title}>Create your account</Text>
-        <Text style={styles.copy}>Your details help us get every order to the right person.</Text>
-        <Field label="FIRST NAME" value={form.name} onChangeText={(value) => change('name', value)} placeholder="First name" autoComplete="given-name" />
-        <Field label="SURNAME" value={form.surname} onChangeText={(value) => change('surname', value)} placeholder="Surname" autoComplete="family-name" />
-        <Field label="CONTACT NUMBER" value={form.contact_number} onChangeText={(value) => change('contact_number', value)} placeholder="+27 …" keyboardType="phone-pad" autoComplete="tel" />
-        <Field label="DELIVERY ADDRESS" value={form.address} onChangeText={(value) => change('address', value)} placeholder="Street address, suburb" autoComplete="street-address" />
-        <Field label="EMAIL ADDRESS" value={form.email} onChangeText={(value) => change('email', value)} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-        <Field label="PASSWORD" value={form.password} onChangeText={(value) => change('password', value)} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" autoComplete="new-password" />
-        {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        {!!message && <Text style={styles.message}>{message}</Text>}
-        {!isSupabaseConfigured && <Text style={styles.notice}>Add the public Supabase URL and anon key to your local app environment.</Text>}
-        <Pressable disabled={busy || !isSupabaseConfigured} onPress={() => void submit()} style={[styles.button, (busy || !isSupabaseConfigured) && styles.disabled]}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Create account</Text>}
-        </Pressable>
-        <View style={styles.bottom}><Text style={styles.bottomText}>Already have an account? </Text><Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'account' } }} style={styles.link}>Sign in</Link></View>
+        <View style={styles.brandMark}><Text style={styles.brandLetter}>F</Text></View>
+        <Text style={styles.eyebrow}>FORK & FLAME</Text>
+        <Text style={styles.title}>{confirmationEmail ? 'Check your email' : 'Create your account'}</Text>
+        <Text style={styles.subtitle}>
+          {confirmationEmail ? `We sent a confirmation link to ${confirmationEmail}.` : 'Create an account to save your details and order from your table.'}
+        </Text>
+
+        {confirmationEmail ? (
+          <>
+            {!!notice && <Text style={styles.notice}>{notice}</Text>}
+            {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            <Pressable accessibilityRole="button" disabled={resendBusy} onPress={() => void resendConfirmation()} style={styles.secondaryButton}>
+              {resendBusy ? <ActivityIndicator color="#208AEF" /> : <Text style={styles.secondaryText}>Resend confirmation email</Text>}
+            </Pressable>
+            <Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home', email: confirmationEmail } }} style={styles.footerLink}>Return to sign in</Link>
+          </>
+        ) : (
+          <>
+            <AuthField label="Name" value={form.name} onChangeText={(value) => change('name', value)} error={show('name')} autoComplete="given-name" returnKeyType="next" onSubmitEditing={() => surnameRef.current?.focus()} />
+            <AuthField ref={surnameRef} label="Surname" value={form.surname} onChangeText={(value) => change('surname', value)} error={show('surname')} autoComplete="family-name" returnKeyType="next" onSubmitEditing={() => contactNumberRef.current?.focus()} />
+            <AuthField ref={contactNumberRef} label="Contact number" value={form.contact_number} onChangeText={(value) => change('contact_number', value)} error={show('contact_number')} placeholder="+27 or 0…" keyboardType="phone-pad" autoComplete="tel" returnKeyType="next" onSubmitEditing={() => addressRef.current?.focus()} />
+            <AuthField ref={addressRef} label="Address" value={form.address} onChangeText={(value) => change('address', value)} error={show('address')} placeholder="Street, suburb, city" autoComplete="street-address" returnKeyType="next" onSubmitEditing={() => emailRef.current?.focus()} />
+            <AuthField ref={emailRef} label="Email" value={form.email} onChangeText={(value) => change('email', value)} error={show('email')} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} />
+            <AuthField ref={passwordRef} label="Password" value={form.password} onChangeText={(value) => change('password', value)} error={show('password')} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" returnKeyType="next" onSubmitEditing={() => confirmPasswordRef.current?.focus()} />
+            <AuthField ref={confirmPasswordRef} label="Confirm password" value={form.confirmPassword} onChangeText={(value) => change('confirmPassword', value)} error={show('confirmPassword')} placeholder="Re-enter your password" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" returnKeyType="done" onSubmitEditing={() => void submit()} />
+
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: acceptedPrivacy }} onPress={() => setAcceptedPrivacy((current) => !current)} style={styles.privacyRow}>
+              <View style={[styles.checkbox, acceptedPrivacy && styles.checkboxSelected]}>{acceptedPrivacy ? <Text style={styles.checkmark}>✓</Text> : null}</View>
+              <Text style={styles.privacyText}>I agree to the privacy policy</Text>
+            </Pressable>
+            {submitted && errors.privacy ? <Text accessibilityRole="alert" style={styles.fieldError}>{errors.privacy}</Text> : null}
+            <Text style={styles.cardNote}>You can save a card securely after your first successful Paystack payment. We never store your card number or CVV.</Text>
+            {!isSupabaseConfigured ? <Text style={styles.notice}>Connect the app to Supabase using its project URL and publishable key.</Text> : null}
+            {!!notice && <Text style={styles.notice}>{notice}</Text>}
+            {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            <Pressable accessibilityRole="button" disabled={busy || !isSupabaseConfigured} onPress={() => void submit()} style={[styles.primaryButton, (busy || !isSupabaseConfigured) && styles.disabled]}>
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Sign up</Text>}
+            </Pressable>
+            <AuthDivider />
+            <GoogleButton busy={googleBusy} onPress={() => void continueWithGoogle()} />
+            <View style={styles.footer}><Text style={styles.footerCopy}>Already have an account? </Text><Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} style={styles.footerLink}>Log in</Link></View>
+          </>
+        )}
       </View>
     </CustomerPage>
   );
 }
 
-function Field(props: { label: string; value: string; onChangeText: (value: string) => void; placeholder: string; autoComplete?: 'given-name' | 'family-name' | 'tel' | 'street-address' | 'email' | 'new-password'; keyboardType?: 'default' | 'email-address' | 'phone-pad'; autoCapitalize?: 'none' | 'sentences'; secureTextEntry?: boolean }) {
-  return <View style={styles.field}><Text style={styles.label}>{props.label}</Text><TextInput {...props} accessibilityLabel={props.label} style={styles.input} placeholderTextColor="#9b9085" /></View>;
-}
-
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderColor: '#eee7de', borderWidth: 1, borderRadius: 20, padding: 22, marginTop: 5 },
-  kicker: { color: '#a44a36', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
-  title: { color: '#302721', fontSize: 26, fontWeight: '900', marginTop: 5 },
-  copy: { color: '#82766c', fontSize: 12, lineHeight: 18, marginTop: 5, marginBottom: 8 },
-  field: { marginTop: 11 },
-  label: { color: '#766a60', fontSize: 9, letterSpacing: 1, fontWeight: '800', marginBottom: 6 },
-  input: { height: 44, paddingHorizontal: 12, borderRadius: 10, borderColor: '#e5dbcf', borderWidth: 1, backgroundColor: '#fffdf9', color: '#302721', fontSize: 12 },
-  button: { minHeight: 47, backgroundColor: '#a74631', borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 17 },
-  disabled: { opacity: 0.52 },
-  buttonText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  error: { color: '#9a382b', fontSize: 11, lineHeight: 16, marginTop: 10 },
-  message: { color: '#426544', backgroundColor: '#edf2e9', fontSize: 11, lineHeight: 16, padding: 10, borderRadius: 9, marginTop: 10 },
-  notice: { color: '#7c633b', backgroundColor: '#f8f1e6', fontSize: 10, lineHeight: 15, padding: 10, borderRadius: 9, marginTop: 10 },
-  bottom: { flexDirection: 'row', justifyContent: 'center', marginTop: 17 },
-  bottomText: { color: '#82766c', fontSize: 11 },
-  link: { color: '#a3422e', fontSize: 11, fontWeight: '800' },
+  pageContent: { paddingTop: 18, paddingBottom: 36 },
+  card: { width: '100%', maxWidth: 470, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 24, padding: 22, borderColor: '#e0e8f1', borderWidth: 1, shadowColor: '#193552', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
+  brandMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 10 },
+  brandLetter: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  eyebrow: { color: '#6a7d92', textAlign: 'center', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
+  title: { color: '#1f2c3b', textAlign: 'center', fontSize: 25, fontWeight: '800', marginTop: 7 },
+  subtitle: { color: '#738194', textAlign: 'center', fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 7 },
+  privacyRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 11 },
+  checkbox: { width: 20, height: 20, borderRadius: 5, borderWidth: 1, borderColor: '#b7c5d4', alignItems: 'center', justifyContent: 'center' },
+  checkboxSelected: { backgroundColor: '#208AEF', borderColor: '#208AEF' },
+  checkmark: { color: '#fff', fontSize: 13, fontWeight: '900' },
+  privacyText: { color: '#6e7d8d', fontSize: 11 },
+  fieldError: { color: '#b63131', fontSize: 10, marginTop: -2 },
+  cardNote: { color: '#7c8998', fontSize: 10, lineHeight: 15, marginTop: 9 },
+  primaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF', marginTop: 16 },
+  primaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  disabled: { opacity: 0.55 },
+  secondaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderColor: '#208AEF', borderWidth: 1, marginTop: 12 },
+  secondaryText: { color: '#208AEF', fontSize: 12, fontWeight: '700' },
+  notice: { color: '#52697e', backgroundColor: '#edf5fc', padding: 11, borderRadius: 10, fontSize: 11, lineHeight: 16, marginTop: 10 },
+  error: { color: '#a82e2e', backgroundColor: '#fff0ef', padding: 10, borderRadius: 9, fontSize: 11, lineHeight: 16, marginTop: 10 },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 16 },
+  footerCopy: { color: '#738194', fontSize: 11 },
+  footerLink: { color: '#208AEF', fontSize: 11, fontWeight: '800', textAlign: 'center', marginTop: 17 },
 });

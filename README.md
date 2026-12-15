@@ -8,14 +8,14 @@ Install Docker Desktop and the Supabase CLI first. On Windows, install Docker De
 
 ```sh
 npm install
-npx supabase start
-npx supabase status -o env
+npx supabase --workdir backend start
+npx supabase --workdir backend status -o env
 npm run db:reset
 ```
 
-`db:reset` recreates the local database, applies migrations in order and loads `supabase/seed.sql`. The seed creates one restaurant, six categories, 15 menu items and sample option groups/options.
+`db:reset` recreates the local database, applies migrations in order and loads `backend/seed.sql`. The seed creates one restaurant, six categories, 15 menu items and sample option groups/options.
 
-Copy `.env.test.example` to `.env.test.local`. Fill `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` using the **local** values printed by `supabase status -o env`. Keep the fake local Paystack values from the example for webhook tests. The test runner refuses non-loopback Supabase URLs and never loads `.env` or any production secret file.
+Copy `.env.test.example` to `.env.test.local`. Fill `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` using the **local** values printed by `npx supabase --workdir backend status -o env`. Keep the fake local Paystack values from the example for webhook tests. The test runner refuses non-loopback Supabase URLs and never loads `.env` or any production secret file. The Supabase CLI uses `--workdir backend` because its project configuration lives in `backend/`.
 
 In another terminal run local Edge Functions:
 
@@ -31,7 +31,9 @@ npm run test:backend
 
 The suite creates confirmed test identities with the local Auth Admin API, signs in through the local password grant, reports each assertion as PASS/FAIL, and cleans up users/orders/cards in `finally`. Tests that require the Edge Functions server (foreign-card rejection and webhook signature/idempotency) need `functions:serve` running. Do not use hosted project keys. Docker and the Supabase CLI are required; without them the suite cannot be run against a database.
 
-To inspect local tables, open Supabase Studio at `http://127.0.0.1:54323`. Stop the stack with `npx supabase stop`.
+Customer and admin app calls share a typed Supabase endpoint layer in `src/api/index.ts`; the endpoint inventory and role matrix are in [docs/ENDPOINTS.md](docs/ENDPOINTS.md). The admin screens no longer call a separate `/api` server. Apply `backend/migrations/202612150005_admin_endpoint_support.sql` after the existing analytics migration to add customer listing, analytics summary, guarded category deletion, restaurant logo storage, and Auth email/profile sync.
+
+To inspect local tables, open Supabase Studio at `http://127.0.0.1:54323`. Stop the stack with `npx supabase --workdir backend stop`.
 
 ## Paystack local and hosted setup
 
@@ -39,7 +41,7 @@ For production/staging, set `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, an
 
 For a local Paystack webhook delivery experiment, expose only the local webhook endpoint with a tunnel, for example `ngrok http 54321`, then configure Paystack's test webhook URL to `https://<tunnel-host>/functions/v1/paystack-webhook`. This manual tunnel step is not needed by the authenticated test script and is not run automatically.
 
-For hosted deployment, apply the reviewed migration set and seed strategy to the intended project, set secrets via `supabase secrets set`, deploy functions with `supabase functions deploy <function-name>`, and configure the Paystack test webhook URL. This repository work does not deploy to a hosted project.
+For hosted deployment, apply the reviewed migration set and seed strategy to the intended project, set secrets via `npx supabase --workdir backend secrets set`, deploy functions with `npx supabase --workdir backend functions deploy <function-name>`, and configure the Paystack test webhook URL. This repository work does not deploy to a hosted project.
 
 ## Data model
 

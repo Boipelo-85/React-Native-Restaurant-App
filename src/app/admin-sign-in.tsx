@@ -8,7 +8,7 @@ import {
     View, } from "react-native";
 import { AppText as Text } from '@/components/common/AppText';
 
-import { isApiConfigured, signInAdmin } from "@/services/authService";
+import { isSupabaseConfigured, signInAdmin } from "@/services/authService";
 
 export default function AdminSignIn() {
   const [email, setEmail] = useState("");
@@ -70,12 +70,12 @@ export default function AdminSignIn() {
           </Text>
         )}
         <Pressable
-          disabled={busy || !email || !password || !isApiConfigured}
+          disabled={busy || !email || !password || !isSupabaseConfigured}
           onPress={submit}
           style={({ pressed }) => [
             styles.button,
             (pressed || busy) && { opacity: 0.8 },
-            (!email || !password || !isApiConfigured) && styles.disabled,
+            (!email || !password || !isSupabaseConfigured) && styles.disabled,
           ]}
         >
           {busy ? (
@@ -84,10 +84,10 @@ export default function AdminSignIn() {
             <Text style={styles.buttonText}>Sign in securely</Text>
           )}
         </Pressable>
-        {!isApiConfigured && (
+        {!isSupabaseConfigured && (
           <View style={styles.notice}>
             <Text style={styles.noticeText}>
-              Restaurant API isn’t connected yet. Add its URL to .env.local.
+              Supabase isn’t connected yet. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.
             </Text>
           </View>
         )}

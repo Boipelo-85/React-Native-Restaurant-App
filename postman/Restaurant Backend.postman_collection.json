@@ -1,0 +1,135 @@
+{
+  "info": {
+    "name": "Restaurant Backend",
+    "description": "Supabase customer and admin endpoint smoke checks. Uses only the publishable/anon key and user access tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "apikey", "type": "string" },
+      { "key": "value", "value": "{{anonKey}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "event": [{
+    "listen": "prerequest",
+    "script": {
+      "type": "text/javascript",
+      "exec": ["pm.request.headers.upsert({ key: 'apikey', value: pm.variables.get('anonKey') });"]
+    }
+  }],
+  "variable": [
+    { "key": "baseUrl", "value": "https://YOUR_PROJECT_REF.supabase.co" },
+    { "key": "anonKey", "value": "YOUR_PUBLISHABLE_OR_ANON_KEY" },
+    { "key": "customerEmail", "value": "customer@example.com" },
+    { "key": "customerPassword", "value": "" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "" },
+    { "key": "customerToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "foodItemId", "value": "REPLACE_WITH_AVAILABLE_FOOD_UUID" },
+    { "key": "orderId", "value": "REPLACE_WITH_ORDER_UUID" }
+  ],
+  "item": [
+    {
+      "name": "Public and customer",
+      "item": [
+        {
+          "name": "Register customer account",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"data\": {\n    \"name\": \"Test\",\n    \"surname\": \"Customer\",\n    \"contact_number\": \"+27123456789\",\n    \"address\": \"Test delivery address\"\n  }\n}" },
+            "url": "{{baseUrl}}/auth/v1/signup"
+          }
+        },
+        {
+          "name": "Browse active menu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rest/v1/food_items?select=id,name,description,price,category_id,image_url&is_available=eq.true&order=sort_order.asc"
+          }
+        },
+        {
+          "name": "Customer login",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set('customerToken', pm.response.json().access_token);",
+              "}"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}" },
+            "url": "{{baseUrl}}/auth/v1/token?grant_type=password"
+          }
+        },
+        {
+          "name": "Get my profile",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{customerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rest/v1/profiles?select=id,email,name,surname,contact_number,address,role"
+          }
+        },
+        {
+          "name": "Place order (replace foodItemId first)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{customerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"p_items\": [{\"food_item_id\": \"{{foodItemId}}\", \"quantity\": 1, \"options\": []}],\n  \"p_idempotency_key\": \"postman-{{$guid}}\",\n  \"p_fulfillment_type\": \"pickup\",\n  \"p_delivery_address\": {},\n  \"p_notes\": \"Postman backend check\"\n}" },
+            "url": "{{baseUrl}}/rest/v1/rpc/place_order"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Administrator",
+      "item": [
+        {
+          "name": "Admin login",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set('adminToken', pm.response.json().access_token);",
+              "}"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": "{{baseUrl}}/auth/v1/token?grant_type=password"
+          }
+        },
+        {
+          "name": "List recent orders",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rest/v1/orders?select=id,order_number,status,payment_status,total,created_at&order=created_at.desc&limit=20"
+          }
+        },
+        {
+          "name": "Admin analytics summary",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"p_days\": 7\n}" },
+            "url": "{{baseUrl}}/rest/v1/rpc/admin_analytics_summary"
+          }
+        }
+      ]
+    }
+  ]
+}

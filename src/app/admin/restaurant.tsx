@@ -6,8 +6,9 @@ import { getRestaurant, saveRestaurantDetails, type RestaurantDetails } from '@/
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const empty: RestaurantDetails = {
+  id: '',
   name: '', description: '', phone: '', email: '', address: '', currency: 'ZAR',
-  timezone: 'Africa/Johannesburg', is_open: true, opening_hours: {},
+  timezone: 'Africa/Johannesburg', is_open: true, opening_hours: {}, delivery_fee: 0,
 };
 
 export default function RestaurantPage() {

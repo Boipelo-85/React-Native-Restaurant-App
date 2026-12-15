@@ -6,4 +6,5 @@ export interface Food {
   categoryId: string;
   imageUrl?: string;
   available: boolean;
+  sortOrder?: number;
 }

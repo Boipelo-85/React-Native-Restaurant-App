@@ -23,7 +23,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  v_uid uuid:=auth.uid(); v_profile public.profiles%rowtype; v_rest public.restaurant_info%rowtype;
  v_order public.orders%rowtype; v_line jsonb; v_item public.food_items%rowtype; v_group public.food_option_groups%rowtype;
- v_option public.food_options%rowtype; v_qty integer; v_count integer; v_base numeric; v_line_total numeric;
+ v_option public.food_options%rowtype; v_qty integer; v_count integer; v_min_select integer; v_base numeric; v_line_total numeric;
  v_subtotal numeric:=0; v_fee numeric:=0; v_opts jsonb; v_item_id uuid; v_option_id uuid; v_name text; v_category text;
 begin
  if v_uid is null then raise exception 'Please sign in' using errcode='42501'; end if;
@@ -55,7 +55,11 @@ begin
    for v_group in select g.* from public.food_option_groups g where g.food_item_id=v_item.id for share loop
      select count(*) into v_count from jsonb_array_elements_text(coalesce(v_line->'options','[]'::jsonb)) x(value)
        join public.food_options o on o.id::text=x.value and o.group_id=v_group.id and o.is_available;
-     if v_count<case when v_group.required then greatest(v_group.min_select,1) else v_group.min_select end then raise exception 'Choose at least % option(s) for %',case when v_group.required then greatest(v_group.min_select,1) else v_group.min_select end,v_group.name using errcode='22023'; end if;
+     v_min_select := v_group.min_select;
+     if v_group.required then v_min_select := greatest(v_group.min_select, 1); end if;
+     if v_count < v_min_select then
+       raise exception 'Choose at least % option(s) for %', v_min_select, v_group.name using errcode='22023';
+     end if;
      if v_count>v_group.max_select then raise exception 'Choose no more than % option(s) for %',v_group.max_select,v_group.name using errcode='22023'; end if;
    end loop;
    select count(*) into v_count from jsonb_array_elements_text(coalesce(v_line->'options','[]'::jsonb)) x(value)

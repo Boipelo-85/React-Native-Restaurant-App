@@ -27,9 +27,8 @@ const metricInfo = [
 ];
 const statusColors: Record<string, [string, string]> = {
   pending: ["#fbf0e5", "#b96c32"],
-  confirmed: ["#e9eff8", "#4d6e9f"],
   preparing: ["#eaf3ed", "#3d805d"],
-  ready: ["#e9eff8", "#4d6e9f"],
+  out_for_delivery: ["#e9eff8", "#4d6e9f"],
   completed: ["#eef0ec", "#62675e"],
   cancelled: ["#f9e9e7", "#a64732"],
 };

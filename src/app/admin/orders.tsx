@@ -11,18 +11,16 @@ import { AppText as Text } from '@/components/common/AppText';
 
 const statuses = [
   "pending",
-  "confirmed",
   "preparing",
-  "ready",
+  "out_for_delivery",
   "completed",
   "cancelled",
 ];
 const filters = [
   "all",
   "pending",
-  "confirmed",
   "preparing",
-  "ready",
+  "out_for_delivery",
   "completed",
   "cancelled",
 ] as const;
@@ -224,7 +222,7 @@ export default function OrdersPage() {
                       style={styles.button}
                     >
                       <Text style={styles.buttonText}>
-                        {order.status === "ready"
+                        {order.status === "out_for_delivery"
                           ? "Complete order"
                           : "Move to next status →"}
                       </Text>

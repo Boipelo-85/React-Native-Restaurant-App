@@ -73,6 +73,7 @@ export default function FoodsPage() {
         categoryId,
         available: existing?.available ?? true,
         imageUrl: existing?.imageUrl,
+        sortOrder: existing?.sortOrder,
       });
       resetItemForm();
       setMessage("Menu item saved.");
@@ -98,7 +99,8 @@ export default function FoodsPage() {
       return;
     }
     try {
-      await saveCategory({ id: editingCategoryId, name: categoryName });
+      const existing = categories.find(category => category.id === editingCategoryId);
+      await saveCategory({ id: editingCategoryId, name: categoryName, description: existing?.description, active: existing?.active, sortOrder: existing?.sortOrder });
       setCategoryName("");
       setEditingCategoryId(undefined);
       setMessage("Category saved.");

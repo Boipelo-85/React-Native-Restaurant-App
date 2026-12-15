@@ -1,45 +1,85 @@
+import { api, unwrap } from '@/api';
 import type { User } from '@/types/user';
-import { currentSession, signInWithPassword, signOut, signUpWithPassword, supabaseRequest } from './supabaseClient';
+import {
+  completeAuthRedirect,
+  currentSession,
+  requestPasswordReset,
+  resendSignupConfirmation,
+  signInWithGoogle as signInWithGoogleSession,
+} from './supabaseClient';
 
-export type CustomerProfile = {
-  id: string;
-  email: string;
-  name: string;
-  surname: string;
-  contact_number: string;
-  address: string;
-  role: 'customer' | 'admin';
-};
+export type CustomerProfile = { id: string; email: string; name: string; surname: string; contact_number: string; address: string; role: 'customer' | 'admin' };
+export type CustomerSavedCard = { id: string; brand: string; last4: string; expiry_month: number; expiry_year: number; is_default: boolean; created_at: string };
 
 export async function signInCustomer(email: string, password: string): Promise<CustomerProfile> {
-  const session = await signInWithPassword(email, password);
-  return loadProfile(session.user.id);
+  unwrap(await api.user.signIn(email, password));
+  return unwrap(await api.user.getProfile());
+}
+
+export async function signInCustomerWithGoogle(redirectTo: string): Promise<CustomerProfile | null> {
+  const session = await signInWithGoogleSession(redirectTo);
+  if (!session) return null;
+  return unwrap(await api.user.getProfile());
+}
+
+export async function completeCustomerAuthRedirect(url: string): Promise<CustomerProfile | null> {
+  const session = await completeAuthRedirect(url);
+  if (!session) return null;
+  return unwrap(await api.user.getProfile());
+}
+
+export function customerProfileIsComplete(profile: Pick<CustomerProfile, 'name' | 'surname' | 'contact_number' | 'address'>): boolean {
+  return Boolean(profile.name.trim() && profile.surname.trim() && profile.contact_number.trim() && profile.address.trim());
 }
 
 export async function registerCustomer(input: { name: string; surname: string; contact_number: string; address: string; email: string; password: string }): Promise<{ profile?: CustomerProfile; confirmationRequired: boolean }> {
-  const session = await signUpWithPassword({ email: input.email, password: input.password, metadata: { name: input.name, surname: input.surname, contact_number: input.contact_number, address: input.address } });
+  const session = unwrap(await api.user.signUp(input));
   if ('confirmationRequired' in session) return { confirmationRequired: true };
-  return { profile: await loadProfile(session.user.id), confirmationRequired: false };
-}
-
-async function loadProfile(userId: string): Promise<CustomerProfile> {
-  const profiles = await supabaseRequest<CustomerProfile[]>(`/rest/v1/profiles?select=id,email,name,surname,contact_number,address,role&id=eq.${encodeURIComponent(userId)}&limit=1`);
-  const profile = profiles[0];
-  if (!profile) throw new Error('Your account profile was not found. Please contact the restaurant.');
-  return profile;
+  return { profile: unwrap(await api.user.getProfile()), confirmationRequired: false };
 }
 
 export async function getSignedInCustomer(): Promise<{ user: User; profile: CustomerProfile } | null> {
-  const session = await currentSession();
-  if (!session) return null;
-  const profile = await loadProfile(session.user.id);
-  return { user: { id: session.user.id, email: session.user.email ?? profile.email, displayName: `${profile.name} ${profile.surname}`.trim(), role: profile.role }, profile };
+  if (!await currentSession()) return null;
+  const profile = unwrap(await api.user.getProfile());
+  return { user: { id: profile.id, email: profile.email, displayName: `${profile.name} ${profile.surname}`.trim(), role: profile.role }, profile };
 }
 
 export async function updateCustomerProfile(input: Pick<CustomerProfile, 'name' | 'surname' | 'contact_number' | 'address'>): Promise<void> {
-  const session = await currentSession();
-  if (!session) throw new Error('Please sign in.');
-  await supabaseRequest(`/rest/v1/profiles?id=eq.${encodeURIComponent(session.user.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(input) });
+  unwrap(await api.user.updateProfile(input));
 }
 
-export { signOut };
+export async function updateCustomerEmail(email: string): Promise<void> {
+  unwrap(await api.user.updateCredentials({ email: email.trim().toLowerCase() }));
+}
+
+export async function resendCustomerConfirmation(email: string): Promise<void> {
+  await resendSignupConfirmation(email);
+}
+
+export async function sendCustomerPasswordReset(email: string): Promise<void> {
+  await requestPasswordReset(email);
+}
+
+export async function updateCustomerPassword(password: string): Promise<void> {
+  unwrap(await api.user.updateCredentials({ password }));
+}
+
+export async function listCustomerCards(): Promise<CustomerSavedCard[]> {
+  return unwrap(await api.user.listCards()) as CustomerSavedCard[];
+}
+
+export async function setCustomerDefaultCard(id: string): Promise<void> {
+  unwrap(await api.user.setDefaultCard(id));
+}
+
+export async function removeCustomerCard(id: string): Promise<void> {
+  unwrap(await api.user.deleteCard(id));
+}
+
+export async function saveCustomerCard(reference: string, setDefault = false): Promise<void> {
+  unwrap(await api.user.addCard(reference, setDefault));
+}
+
+export async function signOut(): Promise<void> {
+  unwrap(await api.user.signOut());
+}

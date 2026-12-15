@@ -1,4 +1,8 @@
+import 'react-native-url-polyfill/auto';
+import { createClient, type Session } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
+import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
@@ -20,27 +24,36 @@ function browserStorage(): Storage | null {
   return typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage;
 }
 
-async function readSession(): Promise<AuthSession | null> {
-  try {
-    const raw = Platform.OS === 'web'
-      ? browserStorage()?.getItem(SESSION_KEY)
-      : await SecureStore.getItemAsync(SESSION_KEY);
-    return raw ? JSON.parse(raw) as AuthSession : null;
-  } catch {
-    return null;
-  }
-}
+const sessionStorage = {
+  getItem: async (key: string) => {
+    try {
+      return Platform.OS === 'web' ? browserStorage()?.getItem(key) ?? null : await SecureStore.getItemAsync(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem: async (key: string, value: string) => {
+    if (Platform.OS === 'web') browserStorage()?.setItem(key, value);
+    else await SecureStore.setItemAsync(key, value);
+  },
+  removeItem: async (key: string) => {
+    if (Platform.OS === 'web') browserStorage()?.removeItem(key);
+    else await SecureStore.deleteItemAsync(key);
+  },
+};
 
-async function writeSession(session: AuthSession): Promise<void> {
-  const value = JSON.stringify(session);
-  if (Platform.OS === 'web') browserStorage()?.setItem(SESSION_KEY, value);
-  else await SecureStore.setItemAsync(SESSION_KEY, value);
-}
-
-export async function clearSupabaseSession(): Promise<void> {
-  if (Platform.OS === 'web') browserStorage()?.removeItem(SESSION_KEY);
-  else await SecureStore.deleteItemAsync(SESSION_KEY);
-}
+const supabase = isSupabaseConfigured
+  ? createClient(supabaseUrl!, anonKey!, {
+      auth: {
+        storage: sessionStorage,
+        storageKey: SESSION_KEY,
+        flowType: 'pkce',
+        autoRefreshToken: false,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+    })
+  : null;
 
 export class SupabaseRequestError extends Error {
   status: number;
@@ -54,21 +67,27 @@ export class SupabaseRequestError extends Error {
   }
 }
 
-function baseUrl(): string {
-  if (!supabaseUrl || !anonKey) {
-    throw new Error('Connect Supabase by setting EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.');
-  }
-  return supabaseUrl;
+function requireClient() {
+  if (!supabase) throw new Error('Connect Supabase by setting EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.');
+  return supabase;
+}
+
+function normalizeSession(session: Session): AuthSession {
+  return session as AuthSession;
+}
+
+export async function clearSupabaseSession(): Promise<void> {
+  await sessionStorage.removeItem(SESSION_KEY);
 }
 
 async function rawRequest<T>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> {
-  if (!anonKey) throw new Error('Supabase anon key is not configured.');
+  if (!supabaseUrl || !anonKey) throw new Error('Supabase is not configured.');
   const headers = new Headers(init.headers);
   headers.set('apikey', anonKey);
   headers.set('Authorization', `Bearer ${accessToken ?? anonKey}`);
   if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(`${baseUrl()}${path.startsWith('/') ? path : `/${path}`}`, { ...init, headers });
+  const response = await fetch(`${supabaseUrl}${path.startsWith('/') ? path : `/${path}`}`, { ...init, headers });
   const text = await response.text();
   let body: any = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -81,6 +100,15 @@ async function rawRequest<T>(path: string, init: RequestInit = {}, accessToken?:
 
 let refreshInFlight: Promise<string | null> | null = null;
 
+async function readSession(): Promise<AuthSession | null> {
+  try {
+    const raw = await sessionStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) as AuthSession : null;
+  } catch {
+    return null;
+  }
+}
+
 async function refreshSession(): Promise<string | null> {
   const session = await readSession();
   if (!session?.refresh_token) return null;
@@ -89,7 +117,7 @@ async function refreshSession(): Promise<string | null> {
       method: 'POST',
       body: JSON.stringify({ refresh_token: session.refresh_token }),
     });
-    await writeSession(next);
+    await sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     return next.access_token;
   } catch {
     await clearSupabaseSession();
@@ -112,31 +140,86 @@ export async function supabaseRequest<T>(path: string, init: RequestInit = {}, o
 }
 
 export async function signUpWithPassword(input: { email: string; password: string; metadata: Record<string, string> }): Promise<AuthSession | { confirmationRequired: true }> {
-  const result = await rawRequest<AuthSession | { user: AuthSession['user']; access_token?: string; refresh_token?: string }>('/auth/v1/signup', {
-    method: 'POST',
-    body: JSON.stringify({ email: input.email.trim().toLowerCase(), password: input.password, data: input.metadata }),
-  }, undefined);
-  if (!('access_token' in result) || !result.access_token || !('refresh_token' in result) || !result.refresh_token) {
-    return { confirmationRequired: true };
-  }
-  const session = result as AuthSession;
-  await writeSession(session);
-  return session;
+  const client = requireClient();
+  const { data, error } = await client.auth.signUp({
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    options: {
+      data: input.metadata,
+      emailRedirectTo: Linking.createURL('auth/callback'),
+    },
+  });
+  if (error) throw error;
+  if (!data.session) return { confirmationRequired: true };
+  return normalizeSession(data.session);
+}
+
+export async function resendSignupConfirmation(email: string): Promise<void> {
+  const { error } = await requireClient().auth.resend({ type: 'signup', email: email.trim().toLowerCase() });
+  if (error) throw error;
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<AuthSession> {
-  const session = await rawRequest<AuthSession>('/auth/v1/token?grant_type=password', {
-    method: 'POST',
-    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  const { data, error } = await requireClient().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error) throw error;
+  if (!data.session) throw new Error('Email or password is incorrect.');
+  return normalizeSession(data.session);
+}
+
+let lastExchange: { code: string; promise: Promise<AuthSession> } | null = null;
+
+export async function exchangeAuthCode(code: string): Promise<AuthSession> {
+  if (lastExchange?.code === code) return lastExchange.promise;
+  const promise = (async () => {
+    const { data, error } = await requireClient().auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    if (!data.session) throw new Error('Sign-in did not return a session. Please try again.');
+    return normalizeSession(data.session);
+  })();
+  lastExchange = { code, promise };
+  try {
+    return await promise;
+  } catch (error) {
+    if (lastExchange?.code === code) lastExchange = null;
+    throw error;
+  }
+}
+
+export async function completeAuthRedirect(url: string): Promise<AuthSession | null> {
+  const parsed = new URL(url);
+  const error = parsed.searchParams.get('error_description') ?? parsed.searchParams.get('error');
+  if (error) throw new Error(error.replace(/\+/g, ' '));
+  const code = parsed.searchParams.get('code');
+  if (!code) return null;
+  return exchangeAuthCode(code);
+}
+
+export async function signInWithGoogle(redirectTo = Linking.createURL('auth/callback')): Promise<AuthSession | null> {
+  const { data, error } = await requireClient().auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo, skipBrowserRedirect: true },
   });
-  await writeSession(session);
+  if (error) throw error;
+  if (!data.url) throw new Error('Google sign-in could not be started.');
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type === 'cancel' || result.type === 'dismiss') return null;
+  if (result.type !== 'success') throw new Error('Google sign-in could not be completed. Please try again.');
+  const session = await completeAuthRedirect(result.url);
+  if (!session) throw new Error('Google did not return a sign-in code. Please try again.');
   return session;
 }
 
+export async function requestPasswordReset(email: string, redirectTo = Linking.createURL('auth/callback', { queryParams: { flow: 'recovery' } })): Promise<void> {
+  const { error } = await requireClient().auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo });
+  if (error) throw error;
+}
+
 export async function signOut(): Promise<void> {
-  const session = await readSession();
   try {
-    if (session?.access_token) await rawRequest('/auth/v1/logout', { method: 'POST' }, session.access_token);
+    if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    }
   } finally {
     await clearSupabaseSession();
   }
