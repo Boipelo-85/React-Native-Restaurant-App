@@ -1,0 +1,21 @@
+export const KataleEatsTheme = {
+  color: {
+    primary: '#E8450C',
+    primaryDark: '#B7350A',
+    secondary: '#FFB400',
+    accent: '#FF8FB1',
+    ink: '#111111',
+    banner: '#1F2024',
+    muted: '#555555',
+    subtle: '#F7F7F7',
+    paper: '#FFFFFF',
+    border: '#DDDDDD',
+    shadow: 'rgba(0, 0, 0, 0.08)',
+    success: '#356747',
+    successSurface: '#EAF3EC',
+    danger: '#B7350A',
+    dangerSurface: '#FCEDE7',
+  },
+  radius: { card: 14, control: 12, pill: 999 },
+  spacing: { page: 18, section: 26, cardGap: 12 },
+} as const;
