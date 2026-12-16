@@ -1,7 +1,7 @@
+import { AppText as Text } from "@/components/common/AppText";
 import { Link } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { AppText as Text } from "@/components/common/AppText";
 
 import { getDashboardData, type DashboardData } from "@/services/orderService";
 import { AdminLayout } from "./AdminLayout";
@@ -46,9 +46,12 @@ export function AdminDashboard() {
     }
   }, []);
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), 60_000);
-    return () => clearInterval(timer);
+    const initialLoad = setTimeout(() => void refresh(), 0);
+    const interval = setInterval(() => void refresh(), 60_000);
+    return () => {
+      clearTimeout(initialLoad);
+      clearInterval(interval);
+    };
   }, [refresh]);
 
   const maxRevenue = Math.max(
