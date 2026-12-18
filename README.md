@@ -31,6 +31,39 @@ npm run test:backend
 
 The suite creates confirmed test identities with the local Auth Admin API, signs in through the local password grant, reports each assertion as PASS/FAIL, and cleans up users/orders/cards in `finally`. Tests that require the Edge Functions server (foreign-card rejection and webhook signature/idempotency) need `functions:serve` running. Do not use hosted project keys. Docker and the Supabase CLI are required; without them the suite cannot be run against a database.
 
+## Create and manage admin accounts
+
+Admin accounts are operator-provisioned; public signup always creates a customer. There is no admin signup or invite route. The signup trigger does not read `role` from metadata, and authenticated users cannot update `profiles.role`. The app uses the same `/login` page for admins and customers.
+
+For local development, the provisioner reads the ignored repository-root `.env.admin.local` file. The template is [backend/.env.example](backend/.env.example); this repository's Supabase CLI project lives in `backend/`. Do not overwrite an existing `.env.admin.local` with the template. If you need a new file, run this from PowerShell:
+
+```powershell
+if (!(Test-Path .env.admin.local)) { Copy-Item backend/.env.example .env.admin.local }
+```
+
+Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 12 characters), `ADMIN_NAME`, `ADMIN_SURNAME`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in `.env.admin.local`. Use only the local URL and service-role key from `npx supabase --workdir backend status -o env`. The service-role key is read only by `scripts/create-admin.mjs`; it must never be copied into an app environment or committed. Then run:
+
+```powershell
+npm run admin:create
+```
+
+The script confirms the email with Supabase Auth's Admin API, creates or updates the profile as `admin`, and reuses an existing Auth user on repeat runs. For an existing user, `ADMIN_PASSWORD` may be omitted to keep the current password; if supplied, it resets the password. Passwords are never printed unless `--show-password` is explicitly passed. The script refuses non-local URLs by default. Only for a deliberate hosted operation, inspect the target and use `npm run admin:create -- --allow-remote`; it prints a warning before changing that project. Prefer the hosted project's SQL editor for one-off role changes, and never keep hosted service-role credentials in the app.
+
+Manual alternative: in Supabase Studio, open **Authentication → Users → Add user**, enter the admin email and password, and tick **Auto Confirm User**. Then run this in the SQL editor for that same project, replacing the email:
+
+```sql
+update public.profiles
+set role = 'admin'
+where id = (
+  select id from auth.users
+  where lower(email) = lower('admin@example.com')
+);
+```
+
+To demote an account, run the same update with `role = 'customer'`. To remove an account, delete it through **Authentication → Users** in Studio or the Auth Admin API; deleting the Auth user cascades to its profile. For a hosted project, use a trusted operator session with MFA and verify the project URL before changing roles.
+
+After provisioning, sign in at the normal `/login` page; web admins go to the dashboard. On native, the app offers a link to the web dashboard. To create a local admin after `npm run db:reset`, run `npm run admin:create` again; no password is seeded in SQL or app code.
+
 Customer and admin app calls share a typed Supabase endpoint layer in `src/api/index.ts`; the endpoint inventory and role matrix are in [docs/ENDPOINTS.md](docs/ENDPOINTS.md). The admin screens no longer call a separate `/api` server. Apply `backend/migrations/202612150005_admin_endpoint_support.sql` after the existing analytics migration to add customer listing, analytics summary, guarded category deletion, restaurant logo storage, and Auth email/profile sync.
 
 To inspect local tables, open Supabase Studio at `http://127.0.0.1:54323`. Stop the stack with `npx supabase --workdir backend stop`.
@@ -114,5 +147,7 @@ Use Supabase Auth's configured email/password rate limits and CAPTCHA/abuse cont
 ## Project scripts
 
 - `npm run db:reset` — local destructive reset/reseed; never points at hosted project.
+- `npm run admin:create` — create or update an operator-managed admin from ignored `.env.admin.local`; refuses remote Supabase URLs unless explicitly allowed.
+- `npm run test:admin-script` — unit tests for provisioner behavior and remote-target protection.
 - `npm run functions:serve` — serve functions using ignored local test env file.
-- `npm run test:backend` — authenticated tests against loopback Supabase only.
+- `npm run test:backend` — local authenticated tests for signup role isolation, admin provisioning/idempotency, customer denials, and demotion, plus the existing backend checks.

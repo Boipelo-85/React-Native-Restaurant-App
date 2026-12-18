@@ -1,5 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+import { provisionAdmin } from './create-admin.mjs';
 
 // Only load this deliberately named local test file. Never load .env or production keys here.
 const testEnv = resolve('.env.test.local');
@@ -34,8 +36,10 @@ async function adminCreate(email, metadata = {}) {
   const { data } = await request('/auth/v1/admin/users', { method: 'POST', key: service, body: { email, password: pass, email_confirm: true, user_metadata: metadata } });
   const user=data.user??data; if(!user?.id)throw new Error('Local Auth Admin API did not return a user ID'); created.push(user.id); return user;
 }
-async function signup(email, metadata) {
-  const { data } = await request('/auth/v1/signup', { method: 'POST', body: { email, password: pass, data: metadata } });
+async function signup(email, metadata, { bodyRole = false, queryRole = false } = {}) {
+  const body = { email, password: pass, data: metadata };
+  if (bodyRole) body.role = 'admin';
+  const { data } = await request(`/auth/v1/signup${queryRole ? '?role=admin' : ''}`, { method: 'POST', body });
   if (data.user?.id) created.push(data.user.id);
   return data;
 }
@@ -52,13 +56,33 @@ const emails = { a: `test-a+${ts}@example.com`, b: `test-b+${ts}@example.com`, a
 let a, b, adminSession, orderA, orderB, cardB, restaurantSnapshot;
 
 try {
-  const userA = await adminCreate(emails.a, metaA); const userB = await adminCreate(emails.b, metaB); const userAdmin = await adminCreate(emails.admin, { name: 'Test', surname: 'Admin' });
+  const userA = await adminCreate(emails.a, metaA); const userB = await adminCreate(emails.b, metaB);
+  const adminClient = createClient(base, service, {
+    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
+  });
+  const provisionedAdmin = await provisionAdmin(adminClient, {
+    email: emails.admin,
+    password: pass,
+    name: 'Test',
+    surname: 'Admin',
+  });
+  const repeatedProvision = await provisionAdmin(adminClient, {
+    email: emails.admin,
+    name: 'Test',
+    surname: 'Admin',
+  });
+  const userAdmin = { id: provisionedAdmin.userId };
+  if (!created.includes(userAdmin.id)) created.push(userAdmin.id);
+  await test('Admin provisioner creates an account and is idempotent', async () => {
+    if (!provisionedAdmin.created || repeatedProvision.created || repeatedProvision.userId !== userAdmin.id) {
+      throw new Error('Second provisioning run did not reuse the existing Auth account');
+    }
+  });
   a = await signIn(emails.a); b = await signIn(emails.b);
-  await request(`/rest/v1/profiles?id=eq.${userAdmin.id}`, { method: 'PATCH', key: service, body: { role: 'admin' }, prefer: 'return=minimal' });
   adminSession = await signIn(emails.admin);
-  await test('Promoted account is admin after the next sign-in', async () => {
+  await test('Provisioned account is recognized as admin after sign-in', async () => {
     const { data } = await rest('profiles', `id=eq.${userAdmin.id}&select=role`, { token: adminSession.access_token });
-    if (data[0]?.role !== 'admin') throw new Error('Fresh session did not resolve the promoted admin role');
+    if (data[0]?.role !== 'admin') throw new Error('Provisioned account did not resolve the admin role');
   });
   restaurantSnapshot=(await rest('restaurant_info','select=id,name,description,is_open',{key:service})).data[0];
 
@@ -68,6 +92,17 @@ try {
   });
   await test('2 Signup cannot assign admin role from metadata', async () => {
     const signupResult = await signup(`signup-role+${ts}@example.com`, { ...metaA, role: 'admin' }); const { data } = await rest('profiles', `id=eq.${signupResult.user.id}&select=role`, { token: signupResult.session.access_token }); if (data[0]?.role !== 'customer') throw new Error(`Expected customer, got ${data[0]?.role}`);
+  });
+  await test('Signup request body and URL role fields cannot grant admin', async () => {
+    for (const [index, options] of [{ bodyRole: true }, { queryRole: true }].entries()) {
+      try {
+        const signupResult = await signup(`signup-untrusted-role-${index}+${ts}@example.com`, metaA, options);
+        const { data } = await rest('profiles', `id=eq.${signupResult.user.id}&select=role`, { token: signupResult.session.access_token });
+        if (data[0]?.role !== 'customer') throw new Error(`Signup input ${index} assigned ${data[0]?.role}`);
+      } catch (error) {
+        if (![400, 422].includes(error.status)) throw error;
+      }
+    }
   });
   await test('3 User updates own profile fields', async () => {
     const patch = { name: 'A Updated', surname: 'Surname', contact_number: '+27119990000', address: 'Updated address' };
@@ -110,6 +145,12 @@ try {
   await test('Extra: signed webhook rejects bad signature', async () => { const r=await fetch(`${base}/functions/v1/paystack-webhook`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event:'charge.success',data:{reference:'fake'}})});if(r.status!==401)throw new Error(`Expected 401, got ${r.status}`); });
   await test('Extra: wrong webhook amount cannot mark order paid', async () => { const secret=process.env.PAYSTACK_WEBHOOK_SECRET;if(!secret)throw new Error('Set a fake local PAYSTACK_WEBHOOK_SECRET in .env.test.local');const ref=`wrong-amount-${ts}`;await rest('payment_transactions',`order_id=eq.${orderA}`,{method:'PATCH',key:service,body:{provider_reference:ref},prefer:'return=minimal'});const raw=JSON.stringify({event:'charge.success',data:{id:`wrong-${ts}`,reference:ref,amount:1,currency:'ZAR'}});const time=Math.floor(Date.now()/1000);const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-512'},false,['sign']);const sig=[...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`${time}.${raw}`)))].map(x=>x.toString(16).padStart(2,'0')).join('');const res=await fetch(`${base}/functions/v1/paystack-webhook`,{method:'POST',headers:{'Content-Type':'application/json','Paystack-Signature':`t=${time},v1=whk_local:${sig}`},body:raw});if(res.status!==400)throw new Error(`Expected amount mismatch 400, got ${res.status}`);const order=await rest('orders',`id=eq.${orderA}&select=payment_status`,{key:service});if(order.data[0]?.payment_status!=='pending')throw new Error('Wrong amount changed payment status'); });
   await test('Extra: payment marking rejects mismatched database amount', async () => expectReject(rpc('mark_order_payment',{p_order_id:orderA,p_provider_reference:'wrong-amount',p_status:'succeeded',p_amount:0.01,p_currency:'ZAR'},service,service),/match|payment|amount/i));
+  await test('Extra: demoted admin loses role and admin endpoint access', async () => {
+    await rest('profiles', `id=eq.${userAdmin.id}`, { method: 'PATCH', key: service, body: { role: 'customer' }, prefer: 'return=minimal' });
+    const { data } = await rest('profiles', `id=eq.${userAdmin.id}&select=role`, { token: adminSession.access_token });
+    if (data[0]?.role !== 'customer') throw new Error('Demoted role was not visible on the next role read');
+    await expectReject(rpc('admin_update_order_status', { p_order_id: orderA, p_status: 'ready' }, adminSession.access_token));
+  });
   await test('Extra: duplicate signed webhook is idempotent', async () => { const secret=process.env.PAYSTACK_WEBHOOK_SECRET; if(!secret)throw new Error('Set a fake local PAYSTACK_WEBHOOK_SECRET in .env.test.local to test signed event replay'); const ref=`event-${ts}`; await rest('payment_transactions',`order_id=eq.${orderB}`,{method:'PATCH',key:service,body:{provider_reference:ref},prefer:'return=minimal'}); const raw=JSON.stringify({event:'subscription.create',data:{id:`evt-${ts}`,reference:ref}}); const time=Math.floor(Date.now()/1000); const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-512'},false,['sign']); const sig=[...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`${time}.${raw}`)))].map(x=>x.toString(16).padStart(2,'0')).join(''); const call=()=>fetch(`${base}/functions/v1/paystack-webhook`,{method:'POST',headers:{'Content-Type':'application/json','Paystack-Signature':`t=${time},v1=whk_local:${sig}`},body:raw}); const first=await call();if(!first.ok)throw new Error(`First webhook returned ${first.status}`);const second=await call();const result=await second.json();if(!second.ok||!result.duplicate)throw new Error('Duplicate webhook was not acknowledged as duplicate'); });
   await test('Extra: cannot initialize payment using another user card', async () => { if(!cardB)throw new Error('Prerequisite card not available');const fresh=await place(a.access_token,`foreign-card-${ts}`);const r=await fetch(`${base}/functions/v1/paystack-initialize`,{method:'POST',headers:{...authHeaders(anon,a.access_token)},body:JSON.stringify({order_id:fresh.data.order_id,payment_method_id:cardB.id})});if(r.status!==404)throw new Error(`Expected foreign card rejection 404, got ${r.status}`); });
   await test('22 Signed-out client has no access and cannot checkout', async () => { await request('/auth/v1/logout',{method:'POST',token:a.access_token}); for(const table of ['profiles','payment_methods','orders']) await expectReject(rest(table,'select=*',{token:null})); await expectReject(place(null,`signedout-${ts}`),/please sign in/i); });

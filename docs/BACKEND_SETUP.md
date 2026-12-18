@@ -2,25 +2,24 @@
 
 The Supabase schema and app API layer support both customer and admin workflows. Apply migrations `backend/migrations/*.sql` in timestamp order to the intended Supabase project. This app's admin/customer routing is client-side UX only; RLS and admin-only database functions remain the authorization boundary.
 
-## Make one account an admin
+## Create an admin account
 
-1. Register a normal account at `/register` using the email that will be the administrator.
-2. Open the **local** Supabase SQL editor for the project you are developing against.
-3. Run this SQL after replacing the email with the exact existing account email:
+Admins are operator-provisioned; public signup always creates a customer. There is no admin signup or invite route. The signup trigger does not read `role` from metadata, authenticated users cannot update `profiles.role`, and admin functions enforce `is_admin()` in the database.
 
-   ```sql
-   update public.profiles
-   set role = 'admin'::public.app_role
-   where lower(email) = lower('admin@example.com');
+For local development, use `npm run admin:create` with the ignored repository-root `.env.admin.local`. The template is [backend/.env.example](../backend/.env.example); use the local URL and service-role key from `npx supabase --workdir backend status -o env`. `ADMIN_PASSWORD` must have at least 12 characters. The script confirms newly created users, safely reuses an existing Auth user, and sets their profile role to `admin`. It refuses non-local URLs unless `--allow-remote` is explicitly passed. Never put the service-role key in the app or commit it.
 
-   select id, email, role
-   from public.profiles
-   where lower(email) = lower('admin@example.com');
-   ```
+Manual alternative: in Supabase Studio, open **Authentication → Users → Add user**, enter the admin email and password, and tick **Auto Confirm User**. Then run this in the SQL editor for the same project:
 
-4. Confirm the result shows `role = admin`. Sign out and sign in again; the app reads the role from `profiles` and routes the user to the dashboard.
+```sql
+update public.profiles
+set role = 'admin'
+where id = (
+  select id from auth.users
+  where lower(email) = lower('admin@example.com')
+);
+```
 
-Admins are granted only by this trusted SQL promotion of an existing account. Public registration metadata cannot set a role, and authenticated users cannot update their own role. One account has one role; separate roles for the same email are not supported. An admin can use Google sign-in only when Google authenticates the same email account that was promoted; a newly created Google account remains a customer.
+Sign in at the shared `/login` page. The app reads the trusted role from the user's profile. One account has one role; an admin Google login must match the email of the provisioned account, and a new Google account remains a customer. For hosted role operations, use a trusted operator session with MFA and verify the project before making changes.
 
 ## Configure the app
 
@@ -67,7 +66,7 @@ Use Paystack test credentials until the payment flow is verified. Secrets are en
 
 - **Guest:** public restaurant/menu reads succeed; profile and order placement are denied.
 - **Customer:** signup/login, own profile, own orders, checkout, payment and own saved-card operations work. Attempts to access admin writes or customer lists are denied.
-- **Admin:** after the trusted promotion above, the same `/login` page routes the account to the web dashboard. Admin route checks are UX only; RLS and admin-only functions must reject customer requests regardless of client routing.
+- **Admin:** after trusted provisioning above, the same `/login` page routes the account to the web dashboard. Admin route checks are UX only; RLS and admin-only functions must reject customer requests regardless of client routing.
 
 Use the Postman collection at `postman/Restaurant Backend.postman_collection.json` with the included placeholder environment. It has customer/admin login requests that save their access tokens for the following requests. Set the admin email/password to the promoted account. Do not save secrets in a shared Postman workspace.
 

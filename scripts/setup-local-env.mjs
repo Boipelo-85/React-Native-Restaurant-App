@@ -23,6 +23,17 @@ function upsertEnv(path, values) {
   writeFileSync(path, out.join('\n').replace(/\n+$/, '\n'));
 }
 
+function removeEnvKeys(path, keys) {
+  if (!existsSync(path)) return;
+  const remove = new Set(keys);
+  const lines = readFileSync(path, 'utf8').split(/\r?\n/);
+  const filtered = lines.filter((line) => {
+    const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=/);
+    return !match || !remove.has(match[1]);
+  });
+  writeFileSync(path, filtered.join('\n').replace(/\n+$/, '\n'));
+}
+
 let output;
 try {
   output = execFileSync('npx', ['supabase', '--workdir', 'backend', 'status', '-o', 'env'], { encoding: 'utf8', shell: true });
@@ -51,6 +62,7 @@ upsertEnv(resolve('.env'), {
   EXPO_PUBLIC_SUPABASE_URL: apiUrl,
   EXPO_PUBLIC_SUPABASE_ANON_KEY: anonKey,
 });
+removeEnvKeys(resolve('.env'), ['SUPABASE_SERVICE_ROLE_KEY', 'SERVICE_ROLE_KEY']);
 upsertEnv(resolve('.env.test.local'), {
   SUPABASE_URL: apiUrl,
   SUPABASE_ANON_KEY: anonKey,

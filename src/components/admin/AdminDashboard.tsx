@@ -16,10 +16,10 @@ const empty: DashboardData = {
   recentOrders: [],
 };
 const metricInfo = [
-  { label: "TODAY’S REVENUE", key: "revenueToday" as const, icon: "↗" },
-  { label: "ORDERS TODAY", key: "ordersToday" as const, icon: "▤" },
-  { label: "AVG. ORDER VALUE", key: "averageOrderValue" as const, icon: "◉" },
-  { label: "PENDING ORDERS", key: "pendingOrders" as const, icon: "◷" },
+  { label: "TODAY’S REVENUE", key: "revenueToday" as const },
+  { label: "ORDERS TODAY", key: "ordersToday" as const },
+  { label: "AVG. ORDER VALUE", key: "averageOrderValue" as const },
+  { label: "PENDING ORDERS", key: "pendingOrders" as const },
 ];
 const statusColors: Record<string, [string, string]> = {
   pending: ["#fbf0e5", "#b96c32"],
@@ -82,12 +82,7 @@ export function AdminDashboard() {
       <View style={styles.metricGrid}>
         {metricInfo.map((metric, index) => (
           <View key={metric.label} style={styles.metric}>
-            <View style={styles.metricTop}>
-              <Text style={styles.metricLabel}>{metric.label}</Text>
-              <View style={styles.metricIcon}>
-                <Text style={styles.metricIconText}>{metric.icon}</Text>
-              </View>
-            </View>
+            <Text style={styles.metricLabel}>{metric.label}</Text>
             <Text style={styles.metricValue}>
               {loading ? "—" : data[metric.key]}
             </Text>
@@ -295,26 +290,12 @@ const styles = StyleSheet.create({
     borderColor: "#ecece8",
     padding: 18,
   },
-  metricTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
   metricLabel: {
     fontSize: 9,
     letterSpacing: 0.8,
     fontWeight: "700",
     color: "#898980",
   },
-  metricIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: "#f8f4f0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  metricIconText: { fontSize: 14, color: "#a2543d" },
   metricValue: {
     fontSize: 26,
     fontWeight: "700",

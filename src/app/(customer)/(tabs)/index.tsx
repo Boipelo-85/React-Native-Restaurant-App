@@ -211,7 +211,6 @@ export default function HomeScreen() {
   const viewabilityConfig = useMemo(
     () => ({
       viewAreaCoveragePercentThreshold: 25,
-      itemVisiblePercentThreshold: 20,
       minimumViewTime: 80,
     }),
     [],

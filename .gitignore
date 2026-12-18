@@ -33,12 +33,15 @@ yarn-error.*
 # local env files
 .env
 .env.*
+.env.admin.local
 .env*.local
 !.env.example
 !.env.test.example
+!backend/.env.example
 !backend/functions/.env.example
 backend/functions/.env
 backend/.env.local
+backend/.env.admin.local
 backend/.env.test.local
 backend/.env
 backend/uploads/

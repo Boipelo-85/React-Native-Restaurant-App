@@ -1,17 +1,18 @@
 import { AppText as Text } from "@/components/common/AppText";
 import { BrandWordmark } from "@/components/common/BrandWordmark";
+import { SignOutConfirmation } from "@/components/common/SignOutConfirmation";
 import { Link, router, usePathname } from "expo-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useAuth } from "@/hooks/useAuth";
 
 //links for the admin section
 const links = [
-  { href: "/admin/dashboard", label: "Overview", icon: "⌂" },
-  { href: "/admin/foods", label: "Food items", icon: "◈" },
-  { href: "/admin/orders", label: "Orders", icon: "▤" },
-  { href: "/admin/customers", label: "Customers", icon: "☺" },
-  { href: "/admin/restaurant", label: "Restaurant", icon: "◉" },
+  { href: "/admin/dashboard", label: "Overview" },
+  { href: "/admin/foods", label: "Food items" },
+  { href: "/admin/orders", label: "Orders" },
+  { href: "/admin/customers", label: "Customers" },
+  { href: "/admin/restaurant", label: "Restaurant" },
 ] as const;
 
 export function AdminLayout({
@@ -25,14 +26,19 @@ export function AdminLayout({
 }) {
   const pathname = usePathname();
   const { signOut } = useAuth();
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   async function leaveAdmin() {
+    setSigningOut(true);
     let signOutError: string | undefined;
     try {
       await signOut();
     } catch (reason) {
       signOutError = reason instanceof Error ? reason.message : "Sign out could not reach the server.";
     } finally {
+      setConfirmingSignOut(false);
+      setSigningOut(false);
       router.replace({
         pathname: "/login",
         params: signOutError ? { signOutError } : undefined,
@@ -58,9 +64,6 @@ export function AdminLayout({
               href={item.href}
               style={[styles.navItem, active && styles.navItemActive]}
             >
-              <Text style={[styles.navIcon, active && styles.navActiveText]}>
-                {item.icon}
-              </Text>
               <Text style={[styles.navLabel, active && styles.navActiveText]}>
                 {item.label}
               </Text>
@@ -71,19 +74,21 @@ export function AdminLayout({
           View customer menu →
         </Link>
         <View style={styles.sidebarBottom}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>A</Text>
-          </View>
-          <View style={styles.account}>
-            <Text style={styles.adminName}>Administrator</Text>
-            <Text style={styles.adminEmail}>Admin account</Text>
-          </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Sign out"
-            onPress={() => void leaveAdmin()}
+            accessibilityLabel="Admin account, sign out"
+            accessibilityHint="Opens a confirmation before signing out."
+            disabled={signingOut}
+            onPress={() => setConfirmingSignOut(true)}
+            style={styles.accountButton}
           >
-            <Text style={styles.signOut}>↗</Text>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>A</Text>
+            </View>
+            <View style={styles.account}>
+              <Text style={styles.adminName}>Administrator</Text>
+              <Text style={styles.adminEmail}>Admin account</Text>
+            </View>
           </Pressable>
         </View>
       </View>
@@ -116,6 +121,12 @@ export function AdminLayout({
         </View>
         {children}
       </ScrollView>
+      <SignOutConfirmation
+        visible={confirmingSignOut}
+        busy={signingOut}
+        onCancel={() => setConfirmingSignOut(false)}
+        onConfirm={() => void leaveAdmin()}
+      />
     </View>
   );
 }
@@ -148,7 +159,6 @@ const styles = StyleSheet.create({
   navItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderRadius: 10,
@@ -156,7 +166,6 @@ const styles = StyleSheet.create({
   },
   navItemActive: { backgroundColor: "#fbefeb" },
   customerLink: { color: "#a63f2b", fontSize: 11, fontWeight: "700", paddingHorizontal: 10, paddingVertical: 13 },
-  navIcon: { fontSize: 18, width: 22, color: "#86867e", textAlign: "center" },
   navLabel: { fontSize: 13, color: "#65655e", fontWeight: "500" },
   navActiveText: { color: "#a63f2b", fontWeight: "700" },
   sidebarBottom: {
@@ -168,8 +177,14 @@ const styles = StyleSheet.create({
     gap: 10,
     alignItems: "center",
   },
+  accountButton: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+    minHeight: 44,
+  },
   account: { flex: 1 },
-  signOut: { fontSize: 16, color: "#8b8b83", padding: 6 },
   avatar: {
     width: 34,
     height: 34,

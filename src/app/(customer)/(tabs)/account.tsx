@@ -2,6 +2,7 @@ import { Link, router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
+import { SignOutConfirmation } from '@/components/common/SignOutConfirmation';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
 import { deleteCustomerAccount, getSignedInCustomer, listCustomerCards, removeCustomerCard, setCustomerDefaultCard, updateCustomerEmail, updateCustomerProfile, type CustomerProfile, type CustomerSavedCard } from '@/services/customerAuthService';
@@ -15,6 +16,8 @@ export default function AccountScreen() {
   const [cards, setCards] = useState<CustomerSavedCard[]>([]);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -34,6 +37,7 @@ export default function AccountScreen() {
   async function makeDefault(card: CustomerSavedCard) { try { await setCustomerDefaultCard(card.id); setCards(await listCustomerCards()); setMessage('Default card updated.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not update the card.'); } }
   async function deleteCard(card: CustomerSavedCard) { try { await removeCustomerCard(card.id); setCards(await listCustomerCards()); setMessage('Saved card removed.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not remove the card.'); } }
   async function leave() {
+    setSigningOut(true);
     try {
       await signOutAuth();
       router.replace('/');
@@ -43,6 +47,9 @@ export default function AccountScreen() {
         pathname: '/',
         params: { notice: 'sign-out-offline' },
       });
+    } finally {
+      setConfirmingSignOut(false);
+      setSigningOut(false);
     }
   }
   function confirmDelete() {
@@ -66,9 +73,15 @@ export default function AccountScreen() {
       <Text style={styles.section}>Saved cards</Text><Text style={styles.copy}>Only the card brand and last four digits are shown. Full card data stays with Paystack.</Text>
       {cards.length ? cards.map((card) => <View key={card.id} style={styles.cardRow}><View style={{ flex: 1 }}><Text style={styles.strong}>{card.brand} •••• {card.last4}</Text><Text style={styles.copy}>Expires {String(card.expiry_month).padStart(2, '0')}/{card.expiry_year}{card.is_default ? ' · Default' : ''}</Text></View>{!card.is_default && <Pressable onPress={() => void makeDefault(card)}><Text style={styles.cardAction}>Make default</Text></Pressable>}<Pressable onPress={() => void deleteCard(card)}><Text style={styles.cardAction}>Remove</Text></Pressable></View>) : <Text style={styles.copy}>No saved cards yet. You can choose to save one after a successful Paystack payment.</Text>}
       <Link href="/orders" style={styles.orderLink}>View my orders →</Link>
-      <Pressable onPress={() => void leave()} style={styles.signOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
+      <Pressable disabled={saving || signingOut} onPress={() => setConfirmingSignOut(true)} style={styles.signOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
       <Pressable disabled={saving} onPress={confirmDelete} style={styles.deleteAccount}><Text style={styles.deleteAccountText}>Delete account</Text></Pressable>
     </View> : <View style={styles.card}><Text style={styles.section}>Welcome</Text><Text style={styles.copy}>Sign in to save your details, place orders, and view your order history.</Text><Link href="/login" style={styles.orderLink}>Sign in →</Link><Link href="/register" style={styles.createLink}>Create an account</Link>{!!error && <Text style={styles.error}>{error}</Text>}</View>}
+    <SignOutConfirmation
+      visible={confirmingSignOut}
+      busy={signingOut}
+      onCancel={() => setConfirmingSignOut(false)}
+      onConfirm={() => void leave()}
+    />
   </CustomerPage>;
 }
 
