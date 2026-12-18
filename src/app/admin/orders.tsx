@@ -28,6 +28,7 @@ type OrderRow = {
   id: string;
   order_number: number;
   status: string;
+  payment_status: string;
   total: number | string;
   currency: string;
   notes: string;
@@ -47,6 +48,8 @@ type OrderRow = {
     item_name: string;
     quantity: number;
     unit_price: number | string;
+    line_total?: number | string;
+    options_snapshot?: { name: string; price: number | string }[];
     special_instructions: string;
   }[];
 };
@@ -73,9 +76,12 @@ export default function OrdersPage() {
     }
   }, []);
   useEffect(() => {
-    void refresh();
+    const initialLoad = setTimeout(() => void refresh(), 0);
     const timer = setInterval(() => void refresh(), 30000);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(initialLoad);
+      clearInterval(timer);
+    };
   }, [refresh]);
   async function progress(id: string, current: string) {
     const next = statuses[statuses.indexOf(current) + 1];
@@ -169,9 +175,12 @@ export default function OrdersPage() {
                     {new Date(order.created_at).toLocaleString()}
                   </Text>
                 </View>
-                <Text style={styles.total}>
-                  {order.currency} {Number(order.total).toFixed(2)}
-                </Text>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.total}>
+                    {order.currency} {Number(order.total).toFixed(2)}
+                  </Text>
+                  <Text style={styles.payBadge}>{order.payment_status}</Text>
+                </View>
               </View>
               <Text style={styles.customerDetails}>
                 {order.customer_name || "Customer"} ·{" "}
@@ -192,6 +201,11 @@ export default function OrdersPage() {
                         R {Number(item.unit_price).toFixed(2)}
                       </Text>
                     </Text>
+                    {!!item.options_snapshot?.length && (
+                      <Text style={styles.itemNote}>
+                        Options: {item.options_snapshot.map((option) => option.name).join(" · ")}
+                      </Text>
+                    )}
                     {item.special_instructions ? (
                       <Text style={styles.itemNote}>
                         {item.special_instructions}
@@ -299,6 +313,13 @@ const styles = StyleSheet.create({
   orderId: { fontSize: 12, fontWeight: "700", color: "#35352f" },
   date: { fontSize: 10, color: "#898980", marginTop: 4 },
   total: { fontSize: 12, fontWeight: "700", color: "#35352f" },
+  payBadge: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: "#6a6a60",
+    textTransform: "capitalize",
+    marginTop: 3,
+  },
   customerDetails: { fontSize: 10, color: "#77776f", marginTop: 9 },
   items: { marginTop: 12, gap: 5 },
   item: { fontSize: 11, color: "#57574f" },

@@ -1,3 +1,5 @@
+import type { OpeningHours } from "@/types/restaurant";
+
 import {
     currentSession,
     signInWithPassword,
@@ -118,7 +120,7 @@ export type Restaurant = {
   currency: string;
   timezone: string;
   is_open: boolean;
-  opening_hours: Record<string, string>;
+  opening_hours: OpeningHours;
   delivery_fee: number;
   logo_url?: string | null;
 };
@@ -287,7 +289,7 @@ export const api = {
     getMenu: (categoryId?: string) =>
       result(async () => {
         const rows = await supabaseRequest<Row[]>(
-          `/rest/v1/food_items?${query({ select: "id,name,description,price,category_id,image_url,is_available,sort_order", is_available: "eq.true", ...(categoryId ? { category_id: `eq.${categoryId}` } : {}), order: "sort_order.asc,name.asc" })}`,
+          `/rest/v1/food_items?${query({ select: "id,name,description,price,category_id,image_url,is_available,sort_order", ...(categoryId ? { category_id: `eq.${categoryId}` } : {}), order: "sort_order.asc,name.asc" })}`,
           {},
           { auth: false },
         );
@@ -307,6 +309,30 @@ export const api = {
           Array<FoodOption & { price: number | string }>
         >(
           `/rest/v1/food_options?${query({ select: "id,group_id,name,price,is_available,sort_order", group_id: `in.(${groups.map((group) => group.id).join(",")})`, is_available: "eq.true", order: "sort_order.asc" })}`,
+          {},
+          { auth: false },
+        );
+        return groups.map((group) => ({
+          ...group,
+          options: options
+            .filter((option) => option.group_id === group.id)
+            .map((option) => ({ ...option, price: Number(option.price) })),
+        }));
+      }),
+    getAllFoodOptions: () =>
+      result(async () => {
+        const groups = await supabaseRequest<
+          Array<Omit<FoodOptionGroup, "options">>
+        >(
+          `/rest/v1/food_option_groups?${query({ select: "*", order: "sort_order.asc" })}`,
+          {},
+          { auth: false },
+        );
+        if (!groups.length) return [];
+        const options = await supabaseRequest<
+          Array<FoodOption & { price: number | string }>
+        >(
+          `/rest/v1/food_options?${query({ select: "*", order: "sort_order.asc" })}`,
           {},
           { auth: false },
         );

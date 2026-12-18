@@ -6,7 +6,9 @@ import { AppText as Text } from '@/components/common/AppText';
 import { AuthDivider, GoogleButton } from '@/components/auth/GoogleButton';
 import { AuthField } from '@/components/auth/AuthField';
 import { CustomerPage } from '@/components/customer/CustomerPage';
+import { BrandWordmark } from '@/components/common/BrandWordmark';
 import { isSupabaseConfigured } from '@/services/supabaseClient';
+import { KataleEatsTheme as theme } from '@/theme/katale-eats';
 import {
   customerProfileIsComplete,
   signInCustomer,
@@ -74,7 +76,7 @@ export default function SignInScreen() {
   return (
     <CustomerPage keyboardAware contentStyle={styles.pageContent}>
       <View style={styles.card}>
-        <View style={styles.brandMark}><Text style={styles.brandLetter}>F</Text></View>
+        <BrandWordmark style={styles.brandWordmark} />
         <Text style={styles.eyebrow}>WELCOME BACK</Text>
         <Text style={styles.title}>Log in</Text>
         <Text style={styles.subtitle}>Log in to place an order and keep your details together.</Text>
@@ -88,7 +90,18 @@ export default function SignInScreen() {
         </Pressable>
         <AuthDivider />
         <GoogleButton busy={googleBusy} onPress={() => void continueWithGoogle()} />
-        <View style={styles.footer}><Text style={styles.footerCopy}>New here? </Text><Link href={{ pathname: '/sign-up', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} style={styles.footerLink}>Create an account</Link></View>
+        <View style={styles.footer}>
+          <Text style={styles.footerCopy}>New here?</Text>
+          <Link href={{ pathname: '/sign-up', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} asChild>
+            <Pressable accessibilityRole="link" hitSlop={8}><Text style={styles.footerLink}>Create an account</Text></Pressable>
+          </Link>
+        </View>
+        <View style={styles.adminFooter}>
+          <Text style={styles.footerCopy}>Administrator?</Text>
+          <Link href="/admin-sign-in" asChild>
+            <Pressable accessibilityRole="link" hitSlop={8}><Text style={styles.footerLink}>Sign in</Text></Pressable>
+          </Link>
+        </View>
       </View>
     </CustomerPage>
   );
@@ -97,19 +110,19 @@ export default function SignInScreen() {
 const styles = StyleSheet.create({
   pageContent: { paddingTop: 18, paddingBottom: 36 },
   card: { width: '100%', maxWidth: 450, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 24, padding: 24, borderColor: '#e0e8f1', borderWidth: 1, shadowColor: '#193552', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-  brandMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 10 },
-  brandLetter: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  brandWordmark: { alignSelf: 'center', marginBottom: 10 },
   eyebrow: { color: '#6a7d92', textAlign: 'center', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
   title: { color: '#1f2c3b', textAlign: 'center', fontSize: 27, fontWeight: '800', marginTop: 7 },
   subtitle: { color: '#738194', textAlign: 'center', fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 15 },
   forgotRow: { minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  forgot: { color: '#208AEF', fontSize: 11, fontWeight: '700', paddingVertical: 10 },
-  primaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF', marginTop: 7 },
+  forgot: { color: theme.color.primary, fontSize: 11, fontWeight: '700', paddingVertical: 10 },
+  primaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.color.primary, marginTop: 7 },
   primaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   disabled: { opacity: 0.55 },
   notice: { color: '#52697e', backgroundColor: '#edf5fc', padding: 11, borderRadius: 10, fontSize: 11, lineHeight: 16, marginTop: 10 },
   error: { color: '#a82e2e', backgroundColor: '#fff0ef', padding: 10, borderRadius: 9, fontSize: 11, lineHeight: 16, marginTop: 10 },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 17 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 17 },
+  adminFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 12 },
   footerCopy: { color: '#738194', fontSize: 11 },
-  footerLink: { color: '#208AEF', fontSize: 11, fontWeight: '800' },
+  footerLink: { color: theme.color.primary, fontSize: 11, fontWeight: '800' },
 });

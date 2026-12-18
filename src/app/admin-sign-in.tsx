@@ -9,6 +9,7 @@ import {
 import { AppText as Text } from '@/components/common/AppText';
 
 import { isSupabaseConfigured, signInAdmin } from "@/services/authService";
+import { BrandWordmark } from "@/components/common/BrandWordmark";
 
 export default function AdminSignIn() {
   const [email, setEmail] = useState("");
@@ -17,24 +18,30 @@ export default function AdminSignIn() {
   const [error, setError] = useState("");
 
   async function submit() {
-    setBusy(true);
     setError("");
-    const result = await signInAdmin(email, password);
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.message);
+    if (!isSupabaseConfigured) {
+      setError("Supabase is not connected. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (or EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) to the project root .env, then restart Expo.");
       return;
     }
-    router.replace("/admin/dashboard");
+    setBusy(true);
+    try {
+      const result = await signInAdmin(email, password);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      router.replace("/admin/dashboard");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Administrator sign in failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <View style={styles.page}>
       <View style={styles.card}>
-        <View style={styles.mark}>
-          <Text style={styles.markText}>F</Text>
-        </View>
-        <Text style={styles.brand}>Fork & Flame</Text>
+        <BrandWordmark style={styles.brand} />
         <Text style={styles.title}>Administrator sign in</Text>
         <Text style={styles.copy}>
           Use your authorised administrator account.
@@ -70,12 +77,13 @@ export default function AdminSignIn() {
           </Text>
         )}
         <Pressable
-          disabled={busy || !email || !password || !isSupabaseConfigured}
+          accessibilityRole="button"
+          disabled={busy || !email || !password}
           onPress={submit}
           style={({ pressed }) => [
             styles.button,
             (pressed || busy) && { opacity: 0.8 },
-            (!email || !password || !isSupabaseConfigured) && styles.disabled,
+            (!email || !password) && styles.disabled,
           ]}
         >
           {busy ? (
@@ -84,13 +92,6 @@ export default function AdminSignIn() {
             <Text style={styles.buttonText}>Sign in securely</Text>
           )}
         </Pressable>
-        {!isSupabaseConfigured && (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>
-              Supabase isn’t connected yet. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.
-            </Text>
-          </View>
-        )}
         <Link href="/" style={styles.link}>
           ← Back to app
         </Link>
@@ -117,22 +118,9 @@ const styles = StyleSheet.create({
     padding: 32,
     alignItems: "stretch",
   },
-  mark: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "#b9472f",
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-  },
-  markText: { fontSize: 25, fontWeight: "800", color: "#fff" },
   brand: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#484840",
-    marginTop: 12,
-    textAlign: "center",
+    alignSelf: "center",
+    marginBottom: 8,
   },
   title: {
     fontSize: 23,
@@ -178,17 +166,5 @@ const styles = StyleSheet.create({
   disabled: { backgroundColor: "#c6a49a" },
   buttonText: { fontSize: 13, fontWeight: "700", color: "#fff" },
   error: { fontSize: 12, color: "#ae362a", marginTop: 12 },
-  notice: {
-    backgroundColor: "#fbf3e8",
-    padding: 12,
-    borderRadius: 8,
-    marginTop: 15,
-  },
-  noticeText: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: "#895d2c",
-    textAlign: "center",
-  },
   link: { fontSize: 12, color: "#a44732", marginTop: 23, textAlign: "center" },
 });

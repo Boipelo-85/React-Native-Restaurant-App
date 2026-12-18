@@ -14,7 +14,7 @@ major_version = 17
 
 [db.seed]
 enabled = true
-sql_paths = ["./seed.sql"]
+sql_paths = ["./seed_menu.sql"]
 
 [studio]
 enabled = true
@@ -23,7 +23,7 @@ port = 54323
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:8081"
-additional_redirect_urls = ["http://localhost:8081", "exp://127.0.0.1:8081"]
+additional_redirect_urls = ["http://localhost:8081", "exp://127.0.0.1:8081", "exp://**", "reactnativerestaurantapp://**"]
 jwt_expiry = 3600
 enable_signup = true
 

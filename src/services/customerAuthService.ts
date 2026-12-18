@@ -83,3 +83,7 @@ export async function saveCustomerCard(reference: string, setDefault = false): P
 export async function signOut(): Promise<void> {
   unwrap(await api.user.signOut());
 }
+
+export async function deleteCustomerAccount(): Promise<void> {
+  unwrap(await api.user.deleteAccount());
+}

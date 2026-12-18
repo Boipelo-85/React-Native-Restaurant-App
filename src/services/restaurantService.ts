@@ -11,6 +11,7 @@ export async function saveRestaurantDetails(details: RestaurantDetails): Promise
     name: details.name.trim(), description: details.description.trim(), phone: details.phone.trim(),
     email: details.email.trim().toLowerCase(), address: details.address.trim(), currency: details.currency.trim().toUpperCase(),
     timezone: details.timezone.trim(), delivery_fee: details.delivery_fee ?? 0, is_open: details.is_open, opening_hours: details.opening_hours,
+    logo_url: details.logo_url ?? null,
   }));
   if (!result) throw new Error('Restaurant settings were not found.');
   return result;

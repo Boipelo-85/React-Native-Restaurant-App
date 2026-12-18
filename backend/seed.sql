@@ -1,5 +1,5 @@
 insert into public.restaurant_info(singleton,name,description,phone,email,address,currency,timezone,is_open,delivery_fee,opening_hours)
-values(true,'Yamz Kitchen','Fresh meals made to order','+27110000000','orders@example.com','Johannesburg, South Africa','ZAR','Africa/Johannesburg',true,25.00,'{"daily":"09:00-21:00"}'::jsonb)
+values(true,'KataleEats','Kotas, fries, fried chicken and ice cream','+27110000000','orders@example.com','Johannesburg, South Africa','ZAR','Africa/Johannesburg',true,15.00,'{"daily":"09:00-21:00"}'::jsonb)
 on conflict(singleton) do update set name=excluded.name,description=excluded.description,currency='ZAR',timezone='Africa/Johannesburg',delivery_fee=excluded.delivery_fee;
 
 insert into public.categories(id,name,description,sort_order,is_active) values

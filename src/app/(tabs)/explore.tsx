@@ -5,13 +5,12 @@ import { AppText as Text } from '@/components/common/AppText';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
 import { FoodCard } from '@/components/customer/FoodCard';
-import { getCategories, getMenuItems, getRestaurantInfo, type RestaurantInfo } from '@/services/customerService';
+import { getCategories, getMenuItems } from '@/services/customerService';
 import type { Category } from '@/types/category';
 import type { Food } from '@/types/food';
 
 export default function ExploreScreen() {
   const params = useLocalSearchParams<{ category?: string }>();
-  const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [foods, setFoods] = useState<Food[]>([]);
   const [categoryId, setCategoryId] = useState(typeof params.category === 'string' ? params.category : 'all');
@@ -20,15 +19,17 @@ export default function ExploreScreen() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (typeof params.category === 'string') setCategoryId(params.category);
+    const timer = setTimeout(() => {
+      if (typeof params.category === 'string') setCategoryId(params.category);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [params.category]);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([getRestaurantInfo(), getCategories(), getMenuItems()])
-      .then(([info, categoryRows, menuRows]) => {
+    Promise.all([getCategories(), getMenuItems()])
+      .then(([categoryRows, menuRows]) => {
         if (!mounted) return;
-        setRestaurant(info);
         setCategories(categoryRows);
         setFoods(menuRows);
       })
@@ -44,7 +45,7 @@ export default function ExploreScreen() {
   }), [foods, categoryId, search]);
 
   return (
-    <CustomerPage restaurantName={restaurant?.name}>
+    <CustomerPage>
       <Text style={styles.kicker}>FROM OUR KITCHEN</Text>
       <Text style={styles.title}>The menu</Text>
       <Text style={styles.subtitle}>Cooked fresh. Packed with flavour. Pick your next favourite.</Text>

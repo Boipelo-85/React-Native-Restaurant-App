@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -5,8 +6,7 @@ import { AppText as Text } from '@/components/common/AppText';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
 import { useCart } from '@/store/cart-context';
-import { getFoodOptions, getMenuItems, type RestaurantInfo } from '@/services/customerService';
-import { getRestaurantInfo } from '@/services/customerService';
+import { getFoodOptions, getMenuItems } from '@/services/customerService';
 import type { Food } from '@/types/food';
 import type { FoodOptionGroup } from '@/types/menu-options';
 import { formatCurrency } from '@/utils/formatCurrency';
@@ -14,7 +14,6 @@ import { formatCurrency } from '@/utils/formatCurrency';
 export default function FoodDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { addItem } = useCart();
-  const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
   const [food, setFood] = useState<Food | null>(null);
   const [groups, setGroups] = useState<FoodOptionGroup[]>([]);
   const [selected, setSelected] = useState<Record<string, string[]>>({});
@@ -26,11 +25,10 @@ export default function FoodDetailScreen() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getMenuItems(), getFoodOptions(id), getRestaurantInfo()]).then(([items, options, info]) => {
+    Promise.all([getMenuItems(), getFoodOptions(id)]).then(([items, options]) => {
       if (!active) return;
       setFood(items.find((item) => item.id === id) ?? null);
       setGroups(options);
-      setRestaurant(info);
     }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Dish details could not be loaded.'))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -60,13 +58,14 @@ export default function FoodDetailScreen() {
   }
 
   return (
-    <CustomerPage restaurantName={restaurant?.name}>
+    <CustomerPage>
       <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>←  Back to menu</Text></Pressable>
       {loading && <View style={styles.state}><ActivityIndicator color="#a3422e" /><Text style={styles.stateText}>Loading dish…</Text></View>}
       {!loading && !food && <View style={styles.empty}><Text style={styles.title}>Dish unavailable</Text><Text style={styles.stateText}>This item is no longer on the menu.</Text></View>}
       {!!error && <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View>}
-      {food && <>
-        <View style={styles.heroArt}><Text style={styles.heroEmoji}>🍽️</Text><Text style={styles.heroLabel}>FRESHLY PREPARED</Text></View>
+      {food && !food.available && <View style={styles.empty}><Text style={styles.title}>Sold out</Text><Text style={styles.stateText}>{food.name} is currently unavailable. Please check back later.</Text></View>}
+      {food && food.available && <>
+        <View style={styles.heroArt}>{food.imageUrl ? <Image source={{ uri: food.imageUrl }} style={styles.heroImage} contentFit="cover" transition={180} /> : <><Text style={styles.heroEmoji}>🍽️</Text><Text style={styles.heroLabel}>FRESHLY PREPARED</Text></>}</View>
         <Text style={styles.name}>{food.name}</Text>
         <Text style={styles.price}>{formatCurrency(food.price)}</Text>
         {!!food.description && <Text style={styles.description}>{food.description}</Text>}
@@ -102,7 +101,8 @@ export default function FoodDetailScreen() {
 const styles = StyleSheet.create({
   back: { alignSelf: 'flex-start', paddingVertical: 4, marginBottom: 12 },
   backText: { color: '#a3422e', fontSize: 12, fontWeight: '800' },
-  heroArt: { height: 180, borderRadius: 22, backgroundColor: '#eee2d3', justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
+  heroArt: { height: 180, borderRadius: 22, backgroundColor: '#eee2d3', justifyContent: 'center', alignItems: 'center', marginBottom: 20, overflow: 'hidden' },
+  heroImage: { width: '100%', height: '100%' },
   heroEmoji: { fontSize: 64 },
   heroLabel: { color: '#856b56', fontSize: 8, letterSpacing: 1.7, fontWeight: '800', marginTop: 5 },
   name: { color: '#302721', fontSize: 27, lineHeight: 33, fontWeight: '900' },

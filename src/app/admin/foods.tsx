@@ -1,4 +1,7 @@
 import { AdminLayout } from "@/components/admin/AdminLayout";
+import { MenuItemOptionsEditor } from "@/components/admin/MenuItemOptionsEditor";
+import * as ImagePicker from "expo-image-picker";
+import { Image } from "expo-image";
 import {
     deleteCategory,
     listCategories,
@@ -10,6 +13,7 @@ import {
     listMenuItems,
     saveMenuItem,
 } from "@/services/menuService";
+import { uploadMenuImage } from "@/services/storageService";
 import type { Food } from "@/types/food";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -28,6 +32,9 @@ export default function FoodsPage() {
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageBusy, setImageBusy] = useState(false);
+  const [optionsForId, setOptionsForId] = useState<string>();
   const [categoryName, setCategoryName] = useState("");
   const [editingCategoryId, setEditingCategoryId] = useState<string>();
   const [editingId, setEditingId] = useState<string>();
@@ -52,7 +59,8 @@ export default function FoodsPage() {
     }
   }, []);
   useEffect(() => {
-    void refresh();
+    const initialLoad = setTimeout(() => void refresh(), 0);
+    return () => clearTimeout(initialLoad);
   }, [refresh]);
 
   async function submitItem() {
@@ -72,7 +80,7 @@ export default function FoodsPage() {
         price: amount,
         categoryId,
         available: existing?.available ?? true,
-        imageUrl: existing?.imageUrl,
+        imageUrl: imageUrl || undefined,
         sortOrder: existing?.sortOrder,
       });
       resetItemForm();
@@ -90,7 +98,31 @@ export default function FoodsPage() {
     setDescription("");
     setPrice("");
     setCategoryId("");
+    setImageUrl("");
     setEditingId(undefined);
+  }
+
+  async function choosePhoto() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setMessage("Photo access is needed to upload menu images.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [4, 3], quality: 0.85 });
+    const asset = result.assets?.[0];
+    if (result.canceled || !asset) return;
+    setImageBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(asset.uri);
+      const buffer = await response.arrayBuffer();
+      const contentType = asset.mimeType ?? "image/jpeg";
+      setImageUrl(await uploadMenuImage(asset.fileName ?? `menu-${Date.now()}.jpg`, buffer, contentType));
+    } catch {
+      setMessage("Could not upload that photo. Try a JPG, PNG or WebP under 5 MB.");
+    } finally {
+      setImageBusy(false);
+    }
   }
 
   async function submitCategory() {
@@ -180,6 +212,16 @@ export default function FoodsPage() {
           keyboardType="decimal-pad"
           style={styles.input}
         />
+        <Text style={styles.label}>FOOD PHOTO</Text>
+        <View style={styles.photoRow}>
+          {imageUrl ? <Image source={{ uri: imageUrl }} style={styles.photoPreview} contentFit="cover" /> : <View style={[styles.photoPreview, styles.photoPlaceholder]}><Text style={styles.photoPlaceholderText}>No photo</Text></View>}
+          <View style={styles.photoActions}>
+            <Pressable disabled={imageBusy} onPress={() => void choosePhoto()} style={styles.photoButton}>
+              <Text style={styles.photoButtonText}>{imageBusy ? "Uploading…" : imageUrl ? "Change photo" : "Choose photo"}</Text>
+            </Pressable>
+            {!!imageUrl && <Pressable onPress={() => setImageUrl("")}><Text style={styles.deleteText}>Remove</Text></Pressable>}
+          </View>
+        </View>
         <Text style={styles.label}>Category (optional)</Text>
         <ScrollView
           horizontal
@@ -313,7 +355,9 @@ export default function FoodsPage() {
           </Text>
         ) : (
           items.map((item) => (
-            <View key={item.id} style={styles.row}>
+            <View key={item.id}>
+            <View style={styles.row}>
+              {item.imageUrl ? <Image source={{ uri: item.imageUrl }} style={styles.rowThumb} contentFit="cover" /> : <View style={[styles.rowThumb, styles.photoPlaceholder]} />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.description}>
@@ -341,9 +385,13 @@ export default function FoodsPage() {
                   setDescription(item.description ?? "");
                   setPrice(String(item.price));
                   setCategoryId(item.categoryId);
+                  setImageUrl(item.imageUrl ?? "");
                 }}
               >
                 <Text style={styles.actionText}>Edit</Text>
+              </Pressable>
+              <Pressable onPress={() => setOptionsForId(optionsForId === item.id ? undefined : item.id)}>
+                <Text style={styles.actionText}>{optionsForId === item.id ? "Hide options" : "Options"}</Text>
               </Pressable>
               <Pressable onPress={() => void toggleItem(item)}>
                 <Text style={styles.actionText}>
@@ -353,6 +401,10 @@ export default function FoodsPage() {
               <Pressable onPress={() => void removeItem(item.id)}>
                 <Text style={styles.deleteText}>Delete</Text>
               </Pressable>
+            </View>
+            {optionsForId === item.id && (
+              <MenuItemOptionsEditor foodItemId={item.id} onChanged={() => void refresh()} />
+            )}
             </View>
           ))
         )}
@@ -440,6 +492,14 @@ const styles = StyleSheet.create({
   name: { fontSize: 12, fontWeight: "700", color: "#35352f" },
   description: { fontSize: 10, color: "#85857b", marginTop: 4 },
   categoryHint: { fontSize: 10, color: "#a44732", marginTop: 4 },
+  photoRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 4 },
+  photoPreview: { width: 96, height: 72, borderRadius: 10, backgroundColor: "#f0ece6" },
+  photoPlaceholder: { alignItems: "center", justifyContent: "center" },
+  photoPlaceholderText: { fontSize: 9, color: "#a39a90" },
+  photoActions: { gap: 8, alignItems: "flex-start" },
+  photoButton: { borderWidth: 1, borderColor: "#deded7", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  photoButtonText: { fontSize: 11, fontWeight: "700", color: "#a44732" },
+  rowThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: "#f0ece6" },
   price: { fontSize: 11, fontWeight: "600", color: "#4b4b44" },
   availability: { fontSize: 10, width: 55 },
   actionText: { fontSize: 10, color: "#a44732", fontWeight: "600" },

@@ -6,7 +6,9 @@ import { AppText as Text } from '@/components/common/AppText';
 import { AuthDivider, GoogleButton } from '@/components/auth/GoogleButton';
 import { AuthField } from '@/components/auth/AuthField';
 import { CustomerPage } from '@/components/customer/CustomerPage';
+import { BrandWordmark } from '@/components/common/BrandWordmark';
 import { isSupabaseConfigured } from '@/services/supabaseClient';
+import { KataleEatsTheme as theme } from '@/theme/katale-eats';
 import {
   customerProfileIsComplete,
   getSignedInCustomer,
@@ -119,8 +121,8 @@ export default function SignUpScreen() {
   return (
     <CustomerPage keyboardAware contentStyle={styles.pageContent}>
       <View style={styles.card}>
-        <View style={styles.brandMark}><Text style={styles.brandLetter}>F</Text></View>
-        <Text style={styles.eyebrow}>FORK & FLAME</Text>
+        <BrandWordmark style={styles.brandWordmark} />
+        <Text style={styles.eyebrow}>ORDER FRESH. EAT WELL.</Text>
         <Text style={styles.title}>{confirmationEmail ? 'Check your email' : 'Create your account'}</Text>
         <Text style={styles.subtitle}>
           {confirmationEmail ? `We sent a confirmation link to ${confirmationEmail}.` : 'Create an account to save your details and order from your table.'}
@@ -131,9 +133,11 @@ export default function SignUpScreen() {
             {!!notice && <Text style={styles.notice}>{notice}</Text>}
             {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             <Pressable accessibilityRole="button" disabled={resendBusy} onPress={() => void resendConfirmation()} style={styles.secondaryButton}>
-              {resendBusy ? <ActivityIndicator color="#208AEF" /> : <Text style={styles.secondaryText}>Resend confirmation email</Text>}
+              {resendBusy ? <ActivityIndicator color={theme.color.primary} /> : <Text style={styles.secondaryText}>Resend confirmation email</Text>}
             </Pressable>
-            <Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home', email: confirmationEmail } }} style={styles.footerLink}>Return to sign in</Link>
+            <Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home', email: confirmationEmail } }} asChild>
+              <Pressable accessibilityRole="link" style={styles.standaloneLink}><Text style={styles.footerLink}>Return to sign in</Text></Pressable>
+            </Link>
           </>
         ) : (
           <>
@@ -159,7 +163,12 @@ export default function SignUpScreen() {
             </Pressable>
             <AuthDivider />
             <GoogleButton busy={googleBusy} onPress={() => void continueWithGoogle()} />
-            <View style={styles.footer}><Text style={styles.footerCopy}>Already have an account? </Text><Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} style={styles.footerLink}>Log in</Link></View>
+            <View style={styles.footer}>
+              <Text style={styles.footerCopy}>Already have an account?</Text>
+              <Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} asChild>
+                <Pressable accessibilityRole="link" hitSlop={8}><Text style={styles.footerLink}>Log in</Text></Pressable>
+              </Link>
+            </View>
           </>
         )}
       </View>
@@ -170,26 +179,26 @@ export default function SignUpScreen() {
 const styles = StyleSheet.create({
   pageContent: { paddingTop: 18, paddingBottom: 36 },
   card: { width: '100%', maxWidth: 470, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 24, padding: 22, borderColor: '#e0e8f1', borderWidth: 1, shadowColor: '#193552', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-  brandMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 10 },
-  brandLetter: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  brandWordmark: { alignSelf: 'center', marginBottom: 10 },
   eyebrow: { color: '#6a7d92', textAlign: 'center', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
   title: { color: '#1f2c3b', textAlign: 'center', fontSize: 25, fontWeight: '800', marginTop: 7 },
   subtitle: { color: '#738194', textAlign: 'center', fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 7 },
   privacyRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 11 },
   checkbox: { width: 20, height: 20, borderRadius: 5, borderWidth: 1, borderColor: '#b7c5d4', alignItems: 'center', justifyContent: 'center' },
-  checkboxSelected: { backgroundColor: '#208AEF', borderColor: '#208AEF' },
+  checkboxSelected: { backgroundColor: theme.color.primary, borderColor: theme.color.primary },
   checkmark: { color: '#fff', fontSize: 13, fontWeight: '900' },
   privacyText: { color: '#6e7d8d', fontSize: 11 },
   fieldError: { color: '#b63131', fontSize: 10, marginTop: -2 },
   cardNote: { color: '#7c8998', fontSize: 10, lineHeight: 15, marginTop: 9 },
-  primaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF', marginTop: 16 },
+  primaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.color.primary, marginTop: 16 },
   primaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   disabled: { opacity: 0.55 },
-  secondaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderColor: '#208AEF', borderWidth: 1, marginTop: 12 },
-  secondaryText: { color: '#208AEF', fontSize: 12, fontWeight: '700' },
+  secondaryButton: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderColor: theme.color.primary, borderWidth: 1, marginTop: 12 },
+  secondaryText: { color: theme.color.primary, fontSize: 12, fontWeight: '700' },
   notice: { color: '#52697e', backgroundColor: '#edf5fc', padding: 11, borderRadius: 10, fontSize: 11, lineHeight: 16, marginTop: 10 },
   error: { color: '#a82e2e', backgroundColor: '#fff0ef', padding: 10, borderRadius: 9, fontSize: 11, lineHeight: 16, marginTop: 10 },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 16 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 16 },
   footerCopy: { color: '#738194', fontSize: 11 },
-  footerLink: { color: '#208AEF', fontSize: 11, fontWeight: '800', textAlign: 'center', marginTop: 17 },
+  footerLink: { color: theme.color.primary, fontSize: 11, fontWeight: '800' },
+  standaloneLink: { alignSelf: 'center', marginTop: 17, paddingVertical: 8 },
 });

@@ -2,19 +2,16 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
 
+import { BrandWordmark } from '@/components/common/BrandWordmark';
 import { useCart } from '@/store/cart-context';
 
-export function CustomerHeader({ restaurantName = 'Fork & Flame' }: { restaurantName?: string }) {
+export function CustomerHeader() {
   const { itemCount } = useCart();
   return (
     <View style={styles.row}>
       <Link href="/" asChild>
         <Pressable style={styles.brand} accessibilityRole="link" accessibilityLabel="Go to home">
-          <View style={styles.logo}><Text style={styles.logoText}>F</Text></View>
-          <View>
-            <Text style={styles.name}>{restaurantName}</Text>
-            <Text style={styles.tagline}>KITCHEN & GRILL</Text>
-          </View>
+          <BrandWordmark compact />
         </Pressable>
       </Link>
       <View style={styles.actions}>
@@ -36,11 +33,7 @@ export function CustomerHeader({ restaurantName = 'Fork & Flame' }: { restaurant
 
 const styles = StyleSheet.create({
   row: { minHeight: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#eee7de', paddingHorizontal: 20, backgroundColor: '#fffdf9' },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  logo: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#ae4933', justifyContent: 'center', alignItems: 'center' },
-  logoText: { color: 'white', fontSize: 23, fontWeight: '800' },
-  name: { color: '#302721', fontSize: 15, fontWeight: '800' },
-  tagline: { color: '#917f70', fontSize: 8, letterSpacing: 1.4, marginTop: 2 },
+  brand: { minHeight: 44, justifyContent: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   iconButton: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#f6f1ea' },
   icon: { color: '#55463b', fontSize: 23 },

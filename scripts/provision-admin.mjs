@@ -22,6 +22,7 @@ function readEnvFile(path) {
 const env = {
   ...readEnvFile(resolve(".env")),
   ...readEnvFile(resolve(".env.admin.local")),
+  ...readEnvFile(resolve(".env.test.local")),
   ...process.env,
 };
 const baseUrl = (env.SUPABASE_URL || env.EXPO_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");

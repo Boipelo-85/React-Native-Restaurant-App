@@ -5,7 +5,7 @@ import { AppText as Text } from '@/components/common/AppText';
 import * as WebBrowser from 'expo-web-browser';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
-import { customerProfileIsComplete, getSignedInCustomer, saveCustomerCard, updateCustomerProfile, type CustomerProfile } from '@/services/customerAuthService';
+import { customerProfileIsComplete, getSignedInCustomer, listCustomerCards, saveCustomerCard, updateCustomerProfile, type CustomerProfile, type CustomerSavedCard } from '@/services/customerAuthService';
 import { getRestaurantInfo, initializeCustomerPayment, placeCustomerOrder, verifyCustomerPayment } from '@/services/customerService';
 import type { RestaurantInfo } from '@/services/customerService';
 import { useCart } from '@/store/cart-context';
@@ -20,10 +20,13 @@ export default function CheckoutScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saveCard, setSaveCard] = useState(false);
+  const [cards, setCards] = useState<CustomerSavedCard[]>([]);
+  const [cardId, setCardId] = useState<string | null>(null);
+  const closed = !!restaurant && !restaurant.is_open;
 
   useEffect(() => {
     let active = true;
-    Promise.all([getSignedInCustomer(), getRestaurantInfo()]).then(([customer, info]) => {
+    Promise.all([getSignedInCustomer(), getRestaurantInfo()]).then(async ([customer, info]) => {
       if (!active) return;
       if (customer && !customerProfileIsComplete(customer.profile)) {
         router.replace({ pathname: '/complete-profile', params: { next: 'checkout' } });
@@ -31,7 +34,12 @@ export default function CheckoutScreen() {
       }
       setProfile(customer?.profile ?? null);
       setRestaurant(info);
-      if (customer) setForm((current) => ({ ...current, name: customer.profile.name, surname: customer.profile.surname, contact_number: customer.profile.contact_number, address: customer.profile.address }));
+      if (customer) {
+        setForm((current) => ({ ...current, name: customer.profile.name, surname: customer.profile.surname, contact_number: customer.profile.contact_number, address: customer.profile.address }));
+        const saved = await listCustomerCards();
+        setCards(saved);
+        setCardId(saved.find((card) => card.is_default)?.id ?? saved[0]?.id ?? null);
+      }
     }).catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Could not load checkout.'); });
     return () => { active = false; };
   }, []);
@@ -53,8 +61,9 @@ export default function CheckoutScreen() {
         deliveryAddress: fulfillment === 'delivery' ? { address: form.address.trim() } : {},
         notes: form.notes.trim(),
       });
-      const payment = await initializeCustomerPayment(order.order_id);
-      await WebBrowser.openBrowserAsync(payment.authorization_url);
+      if (closed) { setError('The restaurant is currently closed and cannot take orders right now.'); return; }
+      const payment = await initializeCustomerPayment(order.order_id, cardId ?? undefined);
+      if (payment.authorization_url) await WebBrowser.openBrowserAsync(payment.authorization_url);
       const verification = await verifyCustomerPayment(payment.reference);
       if (verification.status === 'success' || verification.status === 'succeeded') {
         if (saveCard) {
@@ -96,11 +105,13 @@ export default function CheckoutScreen() {
         <View style={styles.rule} /><View style={styles.row}><Text style={styles.copy}>Items</Text><Text style={styles.copy}>{formatCurrency(subtotal)}</Text></View>
         <View style={styles.row}><Text style={styles.copy}>Delivery</Text><Text style={styles.copy}>{deliveryFee ? formatCurrency(deliveryFee) : fulfillment === 'delivery' ? 'Calculated by server' : 'Free'}</Text></View>
         <Text style={styles.hint}>Paystack will confirm your payment before your order is marked paid.</Text>
+        {cards.length > 0 && <View style={styles.cardPicker}>{cards.map((card) => { const active = cardId === card.id; return <Pressable key={card.id} onPress={() => setCardId(card.id)} style={[styles.cardOption, active && styles.cardOptionActive]}><Text style={[styles.copy, active && styles.cardOptionText]}>{card.brand} •••• {card.last4}{card.is_default ? ' (default)' : ''}</Text></Pressable>; })}<Text style={styles.hint}>Pay with a saved card, or leave this on your default card. New cards can be saved after a successful payment.</Text></View>}
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: saveCard }} onPress={() => setSaveCard((value) => !value)} style={styles.saveCardRow}><View style={[styles.saveCardBox, saveCard && styles.saveCardSelected]}>{saveCard ? <Text style={styles.saveCardCheck}>✓</Text> : null}</View><Text style={styles.hint}>Save this card securely with Paystack for future orders</Text></Pressable>
       </View>
     </>}
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-    {items.length > 0 && profile && <Pressable disabled={busy} onPress={() => void submit()} style={[styles.button, busy && styles.disabled]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Place order and pay</Text>}</Pressable>}
+    {closed && <Text style={styles.closedNotice}>The restaurant is closed right now — orders are paused until it reopens.</Text>}
+    {items.length > 0 && profile && <Pressable disabled={busy || closed} onPress={() => void submit()} style={[styles.button, (busy || closed) && styles.disabled]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{closed ? 'Restaurant closed' : 'Place order and pay'}</Text>}</Pressable>}
     <Text style={styles.secure}>Secure checkout · Card details are handled by Paystack</Text>
   </CustomerPage>;
 }
@@ -112,5 +123,5 @@ function Field({ label, value, set, keyboardType, multiline }: { label: string; 
 const styles = StyleSheet.create({
   kicker: { color: '#a44a36', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' }, title: { color: '#302721', fontSize: 29, fontWeight: '900', marginTop: 4 }, subtitle: { color: '#82766c', fontSize: 12, lineHeight: 18, marginTop: 5, marginBottom: 16 },
   card: { backgroundColor: '#fff', borderColor: '#eee7de', borderWidth: 1, borderRadius: 18, padding: 16, marginBottom: 12 }, sectionTitle: { color: '#302721', fontSize: 14, fontWeight: '900', marginBottom: 10 }, choiceRow: { flexDirection: 'row', gap: 9, marginBottom: 4 }, choice: { flex: 1, borderColor: '#e5dbcf', borderWidth: 1, borderRadius: 10, minHeight: 42, alignItems: 'center', justifyContent: 'center' }, choiceActive: { borderColor: '#a74631', backgroundColor: '#fbf1eb' }, choiceText: { color: '#766a60', fontSize: 12, fontWeight: '700' }, choiceTextActive: { color: '#a74631' },
-  field: { marginTop: 10 }, label: { color: '#766a60', fontSize: 9, letterSpacing: 1, fontWeight: '800', marginBottom: 5 }, input: { minHeight: 43, paddingHorizontal: 11, borderRadius: 10, borderColor: '#e5dbcf', borderWidth: 1, backgroundColor: '#fffdf9', color: '#302721', fontSize: 12 }, multiline: { minHeight: 70, paddingTop: 10, textAlignVertical: 'top' }, row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 6 }, copy: { color: '#6e6258', fontSize: 11, lineHeight: 17 }, rule: { height: 1, backgroundColor: '#eee7de', marginVertical: 11 }, hint: { color: '#83776c', fontSize: 10, lineHeight: 16, marginTop: 10 }, saveCardRow: { flexDirection: 'row', gap: 9, alignItems: 'center', marginTop: 10 }, saveCardBox: { width: 19, height: 19, borderRadius: 4, borderWidth: 1, borderColor: '#b9aa9d', alignItems: 'center', justifyContent: 'center' }, saveCardSelected: { backgroundColor: '#a74631', borderColor: '#a74631' }, saveCardCheck: { color: '#fff', fontWeight: '900', fontSize: 12 }, link: { color: '#a3422e', fontSize: 12, fontWeight: '800', marginTop: 10 }, button: { minHeight: 49, borderRadius: 12, backgroundColor: '#a74631', alignItems: 'center', justifyContent: 'center', marginTop: 4 }, disabled: { opacity: .6 }, buttonText: { color: '#fff', fontSize: 13, fontWeight: '800' }, secure: { textAlign: 'center', color: '#94877c', fontSize: 10, marginTop: 11 }, error: { color: '#9a382b', fontSize: 11, lineHeight: 16, marginBottom: 10 },
+  field: { marginTop: 10 }, label: { color: '#766a60', fontSize: 9, letterSpacing: 1, fontWeight: '800', marginBottom: 5 }, input: { minHeight: 43, paddingHorizontal: 11, borderRadius: 10, borderColor: '#e5dbcf', borderWidth: 1, backgroundColor: '#fffdf9', color: '#302721', fontSize: 12 }, multiline: { minHeight: 70, paddingTop: 10, textAlignVertical: 'top' }, row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 6 }, copy: { color: '#6e6258', fontSize: 11, lineHeight: 17 }, rule: { height: 1, backgroundColor: '#eee7de', marginVertical: 11 }, hint: { color: '#83776c', fontSize: 10, lineHeight: 16, marginTop: 10 }, saveCardRow: { flexDirection: 'row', gap: 9, alignItems: 'center', marginTop: 10 }, saveCardBox: { width: 19, height: 19, borderRadius: 4, borderWidth: 1, borderColor: '#b9aa9d', alignItems: 'center', justifyContent: 'center' }, saveCardSelected: { backgroundColor: '#a74631', borderColor: '#a74631' }, saveCardCheck: { color: '#fff', fontWeight: '900', fontSize: 12 }, link: { color: '#a3422e', fontSize: 12, fontWeight: '800', marginTop: 10 }, button: { minHeight: 49, borderRadius: 12, backgroundColor: '#a74631', alignItems: 'center', justifyContent: 'center', marginTop: 4 }, disabled: { opacity: .6 }, buttonText: { color: '#fff', fontSize: 13, fontWeight: '800' }, secure: { textAlign: 'center', color: '#94877c', fontSize: 10, marginTop: 11 }, cardPicker: { marginTop: 10, gap: 6 }, cardOption: { borderWidth: 1, borderColor: '#e5dbcf', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 }, cardOptionActive: { borderColor: '#a74631', backgroundColor: '#fbf1eb' }, cardOptionText: { color: '#302721', fontWeight: '700' }, closedNotice: { color: '#8a5a2b', backgroundColor: '#f8f1e6', fontSize: 11, lineHeight: 16, padding: 11, borderRadius: 10, marginBottom: 10 }, error: { color: '#9a382b', fontSize: 11, lineHeight: 16, marginBottom: 10 },
 });

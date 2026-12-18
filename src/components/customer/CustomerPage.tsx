@@ -3,10 +3,10 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type View
 
 import { CustomerHeader } from './CustomerHeader';
 
-export function CustomerPage({ children, restaurantName, contentStyle, keyboardAware = false }: { children: ReactNode; restaurantName?: string; contentStyle?: ViewStyle; keyboardAware?: boolean }) {
+export function CustomerPage({ children, contentStyle, keyboardAware = false }: { children: ReactNode; contentStyle?: ViewStyle; keyboardAware?: boolean }) {
   const page = (
     <View style={styles.page}>
-      <CustomerHeader restaurantName={restaurantName} />
+      <CustomerHeader />
       <ScrollView contentContainerStyle={[styles.content, contentStyle]} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>{children}</View>
       </ScrollView>
