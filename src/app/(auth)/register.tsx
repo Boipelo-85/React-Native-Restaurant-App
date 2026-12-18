@@ -18,6 +18,7 @@ import {
   type CustomerProfile,
 } from '@/services/customerAuthService';
 import { hasValidationErrors, validateRegistration, type RegistrationFields } from '@/utils/authValidation';
+import { decideAuthDestination } from '@/utils/authRouting';
 
 const emptyForm: RegistrationFields = {
   name: '', surname: '', contact_number: '', address: '', email: '', password: '', confirmPassword: '',
@@ -42,14 +43,16 @@ export default function SignUpScreen() {
   const confirmPasswordRef = useRef<TextInputInstance>(null);
   const errors = validateRegistration(form, acceptedPrivacy);
   const change = (field: keyof RegistrationFields, value: string) => setForm((current) => ({ ...current, [field]: value }));
-  const destination = next === 'checkout' ? '/checkout' : '/';
 
   function routeForProfile(profile: CustomerProfile) {
-    if (!customerProfileIsComplete(profile)) {
-      router.replace({ pathname: '/complete-profile', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
-      return;
-    }
-    router.replace(destination);
+    const decision = decideAuthDestination({
+      authenticated: true,
+      roleResolution: { status: 'resolved', role: profile.role },
+      currentArea: 'auth',
+      intent: next === 'checkout' ? 'checkout' : 'home',
+      incompleteGoogleProfile: !customerProfileIsComplete(profile),
+    });
+    if (decision.destination) router.replace(decision.destination);
   }
 
   async function submit() {
@@ -135,7 +138,7 @@ export default function SignUpScreen() {
             <Pressable accessibilityRole="button" disabled={resendBusy} onPress={() => void resendConfirmation()} style={styles.secondaryButton}>
               {resendBusy ? <ActivityIndicator color={theme.color.primary} /> : <Text style={styles.secondaryText}>Resend confirmation email</Text>}
             </Pressable>
-            <Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home', email: confirmationEmail } }} asChild>
+            <Link href={{ pathname: '/login', params: { next: next === 'checkout' ? 'checkout' : 'home', email: confirmationEmail } }} asChild>
               <Pressable accessibilityRole="link" style={styles.standaloneLink}><Text style={styles.footerLink}>Return to sign in</Text></Pressable>
             </Link>
           </>
@@ -165,7 +168,7 @@ export default function SignUpScreen() {
             <GoogleButton busy={googleBusy} onPress={() => void continueWithGoogle()} />
             <View style={styles.footer}>
               <Text style={styles.footerCopy}>Already have an account?</Text>
-              <Link href={{ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} asChild>
+              <Link href={{ pathname: '/login', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} asChild>
                 <Pressable accessibilityRole="link" hitSlop={8}><Text style={styles.footerLink}>Log in</Text></Pressable>
               </Link>
             </View>

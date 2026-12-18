@@ -1,5 +1,5 @@
-/** State model entry point. Add a state library when choosing the app's state strategy. */
-export { initialAuthState } from './authSlice';
+/** State model entry point. */
+export { authReducer, initialAuthState, type AuthAction, type AuthRole, type AuthState } from './authSlice';
 export { initialMenuState } from './menuSlice';
 export { initialCartState } from './cartSlice';
 export { initialOrderState } from './orderSlice';

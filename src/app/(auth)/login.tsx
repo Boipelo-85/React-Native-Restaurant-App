@@ -16,9 +16,10 @@ import {
   type CustomerProfile,
 } from '@/services/customerAuthService';
 import { validateLoginEmail } from '@/utils/authValidation';
+import { decideAuthDestination } from '@/utils/authRouting';
 
 export default function SignInScreen() {
-  const { next, email: initialEmail } = useLocalSearchParams<{ next?: string; email?: string }>();
+  const { next, email: initialEmail, expired, signOutError } = useLocalSearchParams<{ next?: string; email?: string; expired?: string; signOutError?: string }>();
   const [email, setEmail] = useState(initialEmail ?? '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,13 +30,15 @@ export default function SignInScreen() {
   const passwordRef = useRef<TextInputInstance>(null);
   const emailError = touched ? validateLoginEmail(email) : undefined;
 
-  const destination = next === 'checkout' ? '/checkout' : '/';
   function routeForProfile(profile: CustomerProfile) {
-    if (!customerProfileIsComplete(profile)) {
-      router.replace({ pathname: '/complete-profile', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
-      return;
-    }
-    router.replace(destination);
+    const decision = decideAuthDestination({
+      authenticated: true,
+      roleResolution: { status: 'resolved', role: profile.role },
+      currentArea: 'auth',
+      intent: next === 'checkout' ? 'checkout' : 'home',
+      incompleteGoogleProfile: !customerProfileIsComplete(profile),
+    });
+    if (decision.destination) router.replace(decision.destination);
   }
 
   async function submit() {
@@ -80,6 +83,8 @@ export default function SignInScreen() {
         <Text style={styles.eyebrow}>WELCOME BACK</Text>
         <Text style={styles.title}>Log in</Text>
         <Text style={styles.subtitle}>Log in to place an order and keep your details together.</Text>
+        {expired === '1' ? <Text style={styles.notice}>Your session expired. Sign in to continue.</Text> : null}
+        {!!signOutError && <Text style={styles.notice}>{signOutError}</Text>}
         <AuthField ref={emailRef} label="Email" value={email} onChangeText={setEmail} error={emailError} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="next" onBlur={() => setTouched(true)} onSubmitEditing={() => passwordRef.current?.focus()} />
         <AuthField ref={passwordRef} label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" returnKeyType="done" onSubmitEditing={() => void submit()} />
         <View style={styles.forgotRow}><View /><Link href="/forgot-password" style={styles.forgot}>Forgot password?</Link></View>
@@ -92,14 +97,8 @@ export default function SignInScreen() {
         <GoogleButton busy={googleBusy} onPress={() => void continueWithGoogle()} />
         <View style={styles.footer}>
           <Text style={styles.footerCopy}>New here?</Text>
-          <Link href={{ pathname: '/sign-up', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} asChild>
+          <Link href={{ pathname: '/register', params: { next: next === 'checkout' ? 'checkout' : 'home' } }} asChild>
             <Pressable accessibilityRole="link" hitSlop={8}><Text style={styles.footerLink}>Create an account</Text></Pressable>
-          </Link>
-        </View>
-        <View style={styles.adminFooter}>
-          <Text style={styles.footerCopy}>Administrator?</Text>
-          <Link href="/admin-sign-in" asChild>
-            <Pressable accessibilityRole="link" hitSlop={8}><Text style={styles.footerLink}>Sign in</Text></Pressable>
           </Link>
         </View>
       </View>
@@ -122,7 +121,6 @@ const styles = StyleSheet.create({
   notice: { color: '#52697e', backgroundColor: '#edf5fc', padding: 11, borderRadius: 10, fontSize: 11, lineHeight: 16, marginTop: 10 },
   error: { color: '#a82e2e', backgroundColor: '#fff0ef', padding: 10, borderRadius: 9, fontSize: 11, lineHeight: 16, marginTop: 10 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 17 },
-  adminFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 12 },
   footerCopy: { color: '#738194', fontSize: 11 },
   footerLink: { color: theme.color.primary, fontSize: 11, fontWeight: '800' },
 });

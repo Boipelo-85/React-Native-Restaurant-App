@@ -1,16 +1,16 @@
 # Backend setup: customer and admin roles
 
-The Supabase schema and app API layer support both customer and admin workflows. Apply migrations `backend/migrations/*.sql` in timestamp order; you confirmed they have already run successfully on your hosted Supabase database.
+The Supabase schema and app API layer support both customer and admin workflows. Apply migrations `backend/migrations/*.sql` in timestamp order to the intended Supabase project. This app's admin/customer routing is client-side UX only; RLS and admin-only database functions remain the authorization boundary.
 
 ## Make one account an admin
 
-1. Register a normal account in the app (or through Supabase Auth) using the email you intend to use as the administrator.
-2. In pgAdmin, connect to the same Supabase database and open **Tools → Query Tool**.
-3. Run this SQL after replacing the email with that exact account email:
+1. Register a normal account at `/register` using the email that will be the administrator.
+2. Open the **local** Supabase SQL editor for the project you are developing against.
+3. Run this SQL after replacing the email with the exact existing account email:
 
    ```sql
    update public.profiles
-   set role = 'admin'
+   set role = 'admin'::public.app_role
    where lower(email) = lower('admin@example.com');
 
    select id, email, role
@@ -18,28 +18,25 @@ The Supabase schema and app API layer support both customer and admin workflows.
    where lower(email) = lower('admin@example.com');
    ```
 
-4. Confirm the result shows `role = admin`. Sign out and sign in again in the app so the admin routes reload the profile.
+4. Confirm the result shows `role = admin`. Sign out and sign in again; the app reads the role from `profiles` and routes the user to the dashboard.
 
-Keep the admin account controlled by a trusted person. Public signup always creates `customer` accounts; users cannot change their own role. Do not put a service-role key in the app or Postman.
-
-### Provision the administrator account
-
-The administrator login values are stored only in the ignored `.env.admin.local` file. Run `npm run backend:provision-admin` from the repository root. The script uses `SUPABASE_URL` and `ADMIN_EMAIL`/`ADMIN_PASSWORD` from that file and `SUPABASE_SERVICE_ROLE_KEY` from `.env`. It creates a confirmed Auth account if missing; if that account already exists, it sets the supplied password. It then sets the matching profile role to `admin`. The script never prints the password or writes it into tracked source code or SQL. The service-role key is used only by this local script. The URL and service-role key must come from the same Supabase project. Verify the configured project before running it.
+Admins are granted only by this trusted SQL promotion of an existing account. Public registration metadata cannot set a role, and authenticated users cannot update their own role. One account has one role; separate roles for the same email are not supported. An admin can use Google sign-in only when Google authenticates the same email account that was promoted; a newly created Google account remains a customer.
 
 ## Configure the app
 
-Set these public client values in the app's local environment file, using the Supabase project URL and publishable/anon key from that project:
+For local development, set these public client values in the app's local environment file. Use the local URL and anon key printed by `npx supabase --workdir backend status -o env`. For native devices, use a reachable local network address instead of `127.0.0.1`.
 
 ```dotenv
-EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
+EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+EXPO_PUBLIC_SUPABASE_ANON_KEY=local_anon_key_from_supabase_status
+EXPO_PUBLIC_ADMIN_DASHBOARD_URL=http://localhost:8081/admin/dashboard
 ```
 
 The app may use only the publishable/anon key. Never use a database password, service-role key, or Paystack secret as the anon key.
 
 ### Customer login and registration
 
-The app includes email/password registration and login, password recovery, profile completion for Google accounts, and Google sign-in only (there is no Facebook option). Registration collects name, surname, contact number, and address. Customers must be signed in and have a complete profile to place orders.
+The app has one `/login` page for customers and admins, plus `/register`, password recovery, profile completion for Google accounts, and Google sign-in. Registration collects name, surname, contact number, and address, and always creates a customer. Customers must be signed in and have a complete profile to place orders. Admins on native see a web-dashboard notice; the public dashboard URL is configured with `EXPO_PUBLIC_ADMIN_DASHBOARD_URL`.
 
 1. Apply `backend/migrations/202612150006_google_profile_completion.sql` after migration `202612150005_admin_endpoint_support.sql` in the same Supabase project. It fills profile names from Google metadata and rejects orders when required customer details are missing.
 2. In Supabase **Authentication → Providers**, enable Google and enter the Google OAuth web client ID and secret. Keep the client secret in Supabase only.
@@ -70,7 +67,7 @@ Use Paystack test credentials until the payment flow is verified. Secrets are en
 
 - **Guest:** public restaurant/menu reads succeed; profile and order placement are denied.
 - **Customer:** signup/login, own profile, own orders, checkout, payment and own saved-card operations work. Attempts to access admin writes or customer lists are denied.
-- **Admin:** after the trusted promotion above, admin login, menu/category/options and restaurant management, order status changes, customer listing and analytics work.
+- **Admin:** after the trusted promotion above, the same `/login` page routes the account to the web dashboard. Admin route checks are UX only; RLS and admin-only functions must reject customer requests regardless of client routing.
 
 Use the Postman collection at `postman/Restaurant Backend.postman_collection.json` with the included placeholder environment. It has customer/admin login requests that save their access tokens for the following requests. Set the admin email/password to the promoted account. Do not save secrets in a shared Postman workspace.
 

@@ -53,8 +53,13 @@ let a, b, adminSession, orderA, orderB, cardB, restaurantSnapshot;
 
 try {
   const userA = await adminCreate(emails.a, metaA); const userB = await adminCreate(emails.b, metaB); const userAdmin = await adminCreate(emails.admin, { name: 'Test', surname: 'Admin' });
-  a = await signIn(emails.a); b = await signIn(emails.b); adminSession = await signIn(emails.admin);
+  a = await signIn(emails.a); b = await signIn(emails.b);
   await request(`/rest/v1/profiles?id=eq.${userAdmin.id}`, { method: 'PATCH', key: service, body: { role: 'admin' }, prefer: 'return=minimal' });
+  adminSession = await signIn(emails.admin);
+  await test('Promoted account is admin after the next sign-in', async () => {
+    const { data } = await rest('profiles', `id=eq.${userAdmin.id}&select=role`, { token: adminSession.access_token });
+    if (data[0]?.role !== 'admin') throw new Error('Fresh session did not resolve the promoted admin role');
+  });
   restaurantSnapshot=(await rest('restaurant_info','select=id,name,description,is_open',{key:service})).data[0];
 
   await test('1 Signup metadata creates profile fields', async () => {
@@ -92,7 +97,8 @@ try {
   await test('13 Closed restaurant rejects checkout and is restored', async () => { await rest('restaurant_info', '', { method:'PATCH',key:service,body:{is_open:false},prefer:'return=minimal' }); try { await expectReject(place(a.access_token,`closed-${ts}`),/closed/i); } finally { await rest('restaurant_info','',{method:'PATCH',key:service,body:{is_open:restaurantSnapshot.is_open},prefer:'return=minimal'}); } });
   await test('14 Customers cannot read another user orders or items', async () => { const { data } = await place(b.access_token, `user-b-${ts}`); orderB=data.order_id; const r=await rest('orders',`id=eq.${orderB}&select=id`,{token:a.access_token}); if(r.data.length) throw new Error('Other order visible'); const oi=await rest('order_items',`order_id=eq.${orderB}&select=id`,{token:a.access_token});if(oi.data.length)throw new Error('Other order items visible'); });
   await test('15 Customer cannot insert order/items or update own status/payment', async () => { await expectReject(rest('orders','',{method:'POST',token:a.access_token,body:{customer_id:userA.id,total:1,subtotal:1},prefer:'return=minimal'})); await expectReject(rest('order_items','',{method:'POST',token:a.access_token,body:{order_id:orderA,item_name:'tamper',quantity:1,unit_price:1},prefer:'return=minimal'})); await expectReject(rest('orders',`id=eq.${orderA}`,{method:'PATCH',token:a.access_token,body:{status:'cancelled',payment_status:'succeeded'},prefer:'return=minimal'})); });
-  await test('16 Customer cannot call payment marking RPC', async () => expectReject(rpc('mark_order_payment',{p_order_id:orderA,p_provider_reference:'fake',p_status:'succeeded',p_amount:1,p_currency:'ZAR'},a.access_token)));
+  await test('16 Customer cannot call admin order status RPC', async () => expectReject(rpc('admin_update_order_status',{p_order_id:orderA,p_status:'preparing'},a.access_token)));
+  await test('17 Customer cannot call payment marking RPC', async () => expectReject(rpc('mark_order_payment',{p_order_id:orderA,p_provider_reference:'fake',p_status:'succeeded',p_amount:1,p_currency:'ZAR'},a.access_token)));
   await test('17 Normal user cannot write catalog or restaurant details', async () => { await expectReject(rest('food_items','',{method:'POST',token:a.access_token,body:{name:'Nope',price:1},prefer:'return=minimal'})); await expectReject(rest('categories','',{method:'POST',token:a.access_token,body:{name:`Nope-${ts}`},prefer:'return=minimal'})); await rest('restaurant_info',`id=eq.${restaurantSnapshot.id}`,{method:'PATCH',token:a.access_token,body:{name:'Tampered'},prefer:'return=minimal'}); const verify=await rest('restaurant_info',`id=eq.${restaurantSnapshot.id}&select=name`,{key:service});if(verify.data[0]?.name!==restaurantSnapshot.name)throw new Error('Normal user changed restaurant details'); });
   await test('18 Admin can CRUD food item and update restaurant details', async () => { const {data}=await rest('food_items','',{method:'POST',token:adminSession.access_token,body:{name:`Admin Test ${ts}`,price:10},prefer:'return=representation'}); const id=data[0].id; await rest('food_items',`id=eq.${id}`,{method:'PATCH',token:adminSession.access_token,body:{price:12},prefer:'return=minimal'}); await rest('food_items',`id=eq.${id}`,{method:'DELETE',token:adminSession.access_token}); await rest('restaurant_info','',{method:'PATCH',token:adminSession.access_token,body:{description:`Updated ${ts}`},prefer:'return=minimal'}); });
   await test('19 Admin reads all orders and safely advances order status', async () => { const all=await rest('orders',`id=eq.${orderA}&select=id`,{token:adminSession.access_token}); if(!all.data.length)throw new Error('Admin cannot read order'); await rpc('admin_update_order_status',{p_order_id:orderA,p_status:'preparing'},adminSession.access_token); });

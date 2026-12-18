@@ -1,9 +1,9 @@
 import { AppText as Text } from "@/components/common/AppText";
-import { signOutAdmin } from "@/services/authService";
 import { BrandWordmark } from "@/components/common/BrandWordmark";
 import { Link, router, usePathname } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useAuth } from "@/hooks/useAuth";
 
 //links for the admin section
 const links = [
@@ -24,6 +24,22 @@ export function AdminLayout({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const { signOut } = useAuth();
+
+  async function leaveAdmin() {
+    let signOutError: string | undefined;
+    try {
+      await signOut();
+    } catch (reason) {
+      signOutError = reason instanceof Error ? reason.message : "Sign out could not reach the server.";
+    } finally {
+      router.replace({
+        pathname: "/login",
+        params: signOutError ? { signOutError } : undefined,
+      });
+    }
+  }
+
   return (
     <View style={styles.page}>
       <View style={styles.sidebar}>
@@ -51,6 +67,9 @@ export function AdminLayout({
             </Link>
           );
         })}
+        <Link href="/" style={styles.customerLink}>
+          View customer menu →
+        </Link>
         <View style={styles.sidebarBottom}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>A</Text>
@@ -62,10 +81,7 @@ export function AdminLayout({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Sign out"
-            onPress={async () => {
-              await signOutAdmin();
-              router.replace("/admin-sign-in");
-            }}
+            onPress={() => void leaveAdmin()}
           >
             <Text style={styles.signOut}>↗</Text>
           </Pressable>
@@ -139,6 +155,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   navItemActive: { backgroundColor: "#fbefeb" },
+  customerLink: { color: "#a63f2b", fontSize: 11, fontWeight: "700", paddingHorizontal: 10, paddingVertical: 13 },
   navIcon: { fontSize: 18, width: 22, color: "#86867e", textAlign: "center" },
   navLabel: { fontSize: 13, color: "#65655e", fontWeight: "500" },
   navActiveText: { color: "#a63f2b", fontWeight: "700" },

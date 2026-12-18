@@ -20,7 +20,7 @@ export default function CompleteProfileScreen() {
     getSignedInCustomer().then((customer) => {
       if (!active) return;
       if (!customer) {
-        router.replace({ pathname: '/sign-in', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
+        router.replace({ pathname: '/login', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
         return;
       }
       setForm({ name: customer.profile.name, surname: customer.profile.surname, contact_number: customer.profile.contact_number, address: customer.profile.address });

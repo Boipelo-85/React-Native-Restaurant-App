@@ -43,7 +43,7 @@ export default function ForgotPasswordScreen() {
       <Pressable accessibilityRole="button" disabled={busy || !isSupabaseConfigured} onPress={() => void submit()} style={[styles.button, busy && styles.disabled]}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Send reset link</Text>}
       </Pressable>
-      <Link href="/sign-in" style={styles.link}>Back to log in</Link>
+      <Link href="/login" style={styles.link}>Back to log in</Link>
     </View>
   </CustomerPage>;
 }

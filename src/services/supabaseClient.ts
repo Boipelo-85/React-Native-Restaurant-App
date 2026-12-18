@@ -55,6 +55,12 @@ const supabase = isSupabaseConfigured
     })
   : null;
 
+const authSessionListeners = new Set<(session: AuthSession | null) => void>();
+
+function notifyAuthSessionListeners(session: AuthSession | null): void {
+  for (const listener of authSessionListeners) listener(session);
+}
+
 export class SupabaseRequestError extends Error {
   status: number;
   code?: string;
@@ -76,8 +82,20 @@ function normalizeSession(session: Session): AuthSession {
   return session as AuthSession;
 }
 
+export function subscribeToAuthChanges(listener: (session: AuthSession | null) => void): () => void {
+  const { data: { subscription } } = requireClient().auth.onAuthStateChange((_event, session) => {
+    listener(session ? normalizeSession(session) : null);
+  });
+  authSessionListeners.add(listener);
+  return () => {
+    authSessionListeners.delete(listener);
+    subscription.unsubscribe();
+  };
+}
+
 export async function clearSupabaseSession(): Promise<void> {
   await sessionStorage.removeItem(SESSION_KEY);
+  notifyAuthSessionListeners(null);
 }
 
 async function rawRequest<T>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> {
@@ -118,6 +136,7 @@ async function refreshSession(): Promise<string | null> {
       body: JSON.stringify({ refresh_token: session.refresh_token }),
     });
     await sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    notifyAuthSessionListeners(next);
     return next.access_token;
   } catch {
     await clearSupabaseSession();
@@ -230,7 +249,8 @@ export async function currentSession(): Promise<AuthSession | null> {
   if (!session) return null;
   try {
     const user = await supabaseRequest<AuthSession['user']>('/auth/v1/user');
-    return { ...session, user };
+    const refreshedSession = await readSession();
+    return { ...(refreshedSession ?? session), user };
   } catch {
     await clearSupabaseSession();
     return null;

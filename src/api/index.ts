@@ -465,24 +465,6 @@ export const api = {
       }),
   },
   admin: {
-    signIn: (email: string, password: string) =>
-      result(async () => {
-        await signInWithPassword(email, password);
-        try {
-          const profile = await getProfile();
-          if (profile.role !== "admin")
-            throw new SupabaseRequestError(
-              "Administrator access required",
-              403,
-              "42501",
-            );
-          return profile;
-        } catch (error) {
-          await signOut();
-          throw error;
-        }
-      }),
-    verifyAccess: () => result(async () => (await requireAdmin()).id),
     getMenu: () =>
       result(async () => {
         await requireAdmin();

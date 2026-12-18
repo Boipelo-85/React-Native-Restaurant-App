@@ -21,7 +21,7 @@ export default function ResetPasswordScreen() {
     setBusy(true);
     try {
       await updateCustomerPassword(password);
-      router.replace('/sign-in');
+      router.replace('/login');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'We could not update your password. Request a new reset link.');
     } finally {

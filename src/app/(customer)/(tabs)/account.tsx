@@ -4,9 +4,11 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from
 import { AppText as Text } from '@/components/common/AppText';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
-import { deleteCustomerAccount, getSignedInCustomer, listCustomerCards, removeCustomerCard, setCustomerDefaultCard, signOut, updateCustomerEmail, updateCustomerProfile, type CustomerProfile, type CustomerSavedCard } from '@/services/customerAuthService';
+import { deleteCustomerAccount, getSignedInCustomer, listCustomerCards, removeCustomerCard, setCustomerDefaultCard, updateCustomerEmail, updateCustomerProfile, type CustomerProfile, type CustomerSavedCard } from '@/services/customerAuthService';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function AccountScreen() {
+  const { signOut: signOutAuth } = useAuth();
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [form, setForm] = useState({ name: '', surname: '', contact_number: '', address: '' });
   const [email, setEmail] = useState('');
@@ -32,8 +34,16 @@ export default function AccountScreen() {
   async function makeDefault(card: CustomerSavedCard) { try { await setCustomerDefaultCard(card.id); setCards(await listCustomerCards()); setMessage('Default card updated.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not update the card.'); } }
   async function deleteCard(card: CustomerSavedCard) { try { await removeCustomerCard(card.id); setCards(await listCustomerCards()); setMessage('Saved card removed.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not remove the card.'); } }
   async function leave() {
-    try { await signOut(); } catch { /* Local session is cleared even if the remote logout endpoint is unavailable. */ }
-    setProfile(null); setMessage('You have signed out.'); router.replace('/account');
+    try {
+      await signOutAuth();
+      router.replace('/');
+    } catch {
+      setProfile(null);
+      router.replace({
+        pathname: '/',
+        params: { notice: 'sign-out-offline' },
+      });
+    }
   }
   function confirmDelete() {
     Alert.alert('Delete account', 'This permanently deletes your account and personal data. This cannot be undone.', [
@@ -58,7 +68,7 @@ export default function AccountScreen() {
       <Link href="/orders" style={styles.orderLink}>View my orders →</Link>
       <Pressable onPress={() => void leave()} style={styles.signOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
       <Pressable disabled={saving} onPress={confirmDelete} style={styles.deleteAccount}><Text style={styles.deleteAccountText}>Delete account</Text></Pressable>
-    </View> : <View style={styles.card}><Text style={styles.section}>Welcome</Text><Text style={styles.copy}>Sign in to save your details, place orders, and view your order history.</Text><Link href="/sign-in" style={styles.orderLink}>Sign in →</Link><Link href="/sign-up" style={styles.createLink}>Create an account</Link>{!!error && <Text style={styles.error}>{error}</Text>}</View>}
+    </View> : <View style={styles.card}><Text style={styles.section}>Welcome</Text><Text style={styles.copy}>Sign in to save your details, place orders, and view your order history.</Text><Link href="/login" style={styles.orderLink}>Sign in →</Link><Link href="/register" style={styles.createLink}>Create an account</Link>{!!error && <Text style={styles.error}>{error}</Text>}</View>}
   </CustomerPage>;
 }
 

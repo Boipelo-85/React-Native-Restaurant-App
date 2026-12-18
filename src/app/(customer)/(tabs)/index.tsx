@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -31,6 +31,7 @@ import { DEFAULT_RESTAURANT_INFO } from '@/constants/restaurant';
 import { BrandWordmark } from '@/components/common/BrandWordmark';
 import { useCart } from '@/store/cart-context';
 import { getOpeningHoursEntries, getTodayOpeningHours } from '@/utils/openingHours';
+import { useAuth } from '@/hooks/useAuth';
 
 type MenuCategory = Category & { sortOrder?: number };
 type HomeData = {
@@ -54,6 +55,8 @@ const BODY_GAP = 24;
 let cachedHomeData: HomeData | null = null;
 
 export default function HomeScreen() {
+  const { notice } = useLocalSearchParams<{ notice?: string }>();
+  const { roleLookupError, retryRoleLookup } = useAuth();
   const { width } = useWindowDimensions();
   const { itemCount } = useCart();
   const wide = width >= 768;
@@ -69,6 +72,25 @@ export default function HomeScreen() {
   const [activeCategory, setActiveCategory] = useState('');
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
+  const [retryingRole, setRetryingRole] = useState(false);
+
+  const noticeText = notice === 'dashboard-access-denied'
+    ? "You don't have access to the dashboard."
+    : notice === 'role-lookup-error' || roleLookupError
+      ? "We couldn't verify your account role. You're limited to customer features."
+      : notice === 'sign-out-offline'
+        ? 'Signed out on this device; the server could not confirm sign out.'
+      : '';
+
+  async function retryRole() {
+    setRetryingRole(true);
+    try {
+      await retryRoleLookup();
+      router.replace('/');
+    } finally {
+      setRetryingRole(false);
+    }
+  }
 
   const listRef = useRef<SectionList<MenuRow, MenuSection> | null>(null);
   const sectionsRef = useRef<MenuSection[]>([]);
@@ -313,6 +335,12 @@ export default function HomeScreen() {
   return (
     <View style={styles.screen}>
       <TopBar profile={profile} itemCount={itemCount} />
+      {noticeText ? <View style={styles.accessNotice}>
+        <Text style={styles.accessNoticeText}>{noticeText}</Text>
+        {notice === 'role-lookup-error' || roleLookupError
+          ? <Pressable accessibilityRole="button" disabled={retryingRole} onPress={() => void retryRole()}><Text style={styles.accessNoticeAction}>{retryingRole ? 'Checking…' : 'Retry'}</Text></Pressable>
+          : <Pressable accessibilityRole="button" onPress={() => router.replace('/')}><Text style={styles.accessNoticeAction}>Dismiss</Text></Pressable>}
+      </View> : null}
       <View style={wide ? styles.bodyRow : styles.bodyColumn}>
         {wide ? <CategorySidebar categories={navCategories} active={activeCategory} onChoose={scrollToCategory} /> : null}
         <View style={styles.listArea}>
@@ -350,7 +378,7 @@ function TopBar({ profile, itemCount }: { profile: CustomerProfile | null; itemC
         <BrandWordmark compact />
       </Pressable></Link>
       <View style={styles.topActions}>
-        <Link href={profile ? '/account' : '/sign-in'} asChild><Pressable style={styles.signInButton} accessibilityRole="link" accessibilityLabel={profile ? 'Open your profile' : 'Sign in'}>
+        <Link href={profile ? '/account' : '/login'} asChild><Pressable style={styles.signInButton} accessibilityRole="link" accessibilityLabel={profile ? 'Open your profile' : 'Sign in'}>
           <Text style={styles.profileIcon}>{profile ? initials(profile) : '♙'}</Text><Text style={styles.signInText}>{profile ? firstName(profile) : 'Sign In'}</Text>
         </Pressable></Link>
         <Link href="/cart" asChild><Pressable style={styles.cartButton} accessibilityRole="link" accessibilityLabel={`Open cart, ${itemCount} items`}>
@@ -533,6 +561,9 @@ function firstName(profile: CustomerProfile) { return profile.name.trim().split(
 function initials(profile: CustomerProfile) { return `${profile.name.trim().charAt(0)}${profile.surname.trim().charAt(0)}`.toUpperCase() || '•'; }
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.paper },
+  accessNotice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: '#FFF0EF' },
+  accessNoticeText: { flex: 1, color: '#7E2D20', fontSize: 12, lineHeight: 17 },
+  accessNoticeAction: { color: theme.color.primaryDark, fontSize: 12, fontWeight: '800', paddingVertical: 6 },
   bodyRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   bodyColumn: { flex: 1 },
   listArea: { flex: 1, minWidth: 0 },

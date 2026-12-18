@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
 import { CustomerPage } from '@/components/customer/CustomerPage';
 import { completeCustomerAuthRedirect, customerProfileIsComplete } from '@/services/customerAuthService';
+import { decideAuthDestination } from '@/utils/authRouting';
 
 export default function AuthCallbackScreen() {
   const params = useLocalSearchParams<{ code?: string; flow?: string; next?: string; error?: string; error_description?: string }>();
@@ -20,10 +21,15 @@ export default function AuthCallbackScreen() {
       if (!active || !profile) return;
       if (flow === 'recovery') {
         router.replace('/reset-password');
-      } else if (!customerProfileIsComplete(profile)) {
-        router.replace({ pathname: '/complete-profile', params: { next: next === 'checkout' ? 'checkout' : 'home' } });
       } else {
-        router.replace(next === 'checkout' ? '/checkout' : '/');
+        const decision = decideAuthDestination({
+          authenticated: true,
+          roleResolution: { status: 'resolved', role: profile.role },
+          currentArea: 'auth',
+          intent: next === 'checkout' ? 'checkout' : 'home',
+          incompleteGoogleProfile: !customerProfileIsComplete(profile),
+        });
+        if (decision.destination) router.replace(decision.destination);
       }
     }).catch((reason) => {
       if (active) setError(reason instanceof Error ? reason.message : 'We could not finish sign-in. Please try again.');
@@ -36,7 +42,7 @@ export default function AuthCallbackScreen() {
       {error ? <>
         <Text style={styles.title}>Sign-in link issue</Text>
         <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-        <Pressable onPress={() => router.replace('/sign-in')} style={styles.button}><Text style={styles.buttonText}>Back to log in</Text></Pressable>
+        <Pressable onPress={() => router.replace('/login')} style={styles.button}><Text style={styles.buttonText}>Back to log in</Text></Pressable>
       </> : <>
         <ActivityIndicator color="#208AEF" />
         <Text style={styles.title}>Finishing sign in…</Text>

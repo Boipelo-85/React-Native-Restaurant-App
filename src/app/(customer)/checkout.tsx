@@ -45,7 +45,7 @@ export default function CheckoutScreen() {
   }, []);
 
   async function submit() {
-    if (!profile) { router.push({ pathname: '/sign-in', params: { next: 'checkout' } }); return; }
+    if (!profile) { router.push({ pathname: '/login', params: { next: 'checkout' } }); return; }
     if (!customerProfileIsComplete(profile)) { router.push({ pathname: '/complete-profile', params: { next: 'checkout' } }); return; }
     if (!items.length) { setError('Your bag is empty. Add an item before checking out.'); return; }
     if (!form.name.trim() || !form.surname.trim() || !form.contact_number.trim() || (fulfillment === 'delivery' && !form.address.trim())) {
@@ -89,7 +89,7 @@ export default function CheckoutScreen() {
   return <CustomerPage>
     <Text style={styles.kicker}>ALMOST THERE</Text><Text style={styles.title}>Checkout</Text>
     <Text style={styles.subtitle}>Your order total is checked and calculated securely by the restaurant server.</Text>
-    {!profile ? <View style={styles.card}><Text style={styles.copy}>Please sign in to place your order.</Text><Link href={{ pathname: '/sign-in', params: { next: 'checkout' } }} style={styles.link}>Sign in or create an account →</Link></View> : <>
+    {!profile ? <View style={styles.card}><Text style={styles.copy}>Please sign in to place your order.</Text><Link href={{ pathname: '/login', params: { next: 'checkout' } }} style={styles.link}>Sign in or create an account →</Link></View> : <>
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>How would you like your order?</Text>
         <View style={styles.choiceRow}>{(['pickup', 'delivery'] as const).map((kind) => <Pressable key={kind} onPress={() => setFulfillment(kind)} style={[styles.choice, fulfillment === kind && styles.choiceActive]}><Text style={[styles.choiceText, fulfillment === kind && styles.choiceTextActive]}>{kind === 'pickup' ? 'Pickup' : 'Delivery'}</Text></Pressable>)}</View>
