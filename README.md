@@ -17,6 +17,35 @@ npm run db:reset
 
 Copy `.env.test.example` to `.env.test.local`. Fill `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` using the **local** values printed by `npx supabase --workdir backend status -o env`. Keep the fake local Paystack values from the example for webhook tests. The test runner refuses non-loopback Supabase URLs and never loads `.env` or any production secret file. The Supabase CLI uses `--workdir backend` because its project configuration lives in `backend/`.
 
+## Google sign-in
+
+The app uses Supabase Auth OAuth with PKCE. The app opens the Supabase authorization URL in an Expo AuthSession browser and exchanges the returned `code` with `exchangeCodeForSession`. Expo Go uses its development URL; a built app returns to `reactnativerestaurantapp://auth/callback`. The cart and pending checkout intent are persisted locally while the browser is open. SDK 58's `expo-linking` exposes `createURL` for building this redirect (rather than `makeRedirectUri`).
+
+For local Supabase, put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a Google **Web application** OAuth client into the ignored `backend/.env` file. The example variable names are in [backend/.env.example](backend/.env.example); do not put the client secret in an `EXPO_PUBLIC_` variable or app config. After editing `backend/config.toml` or the provider credentials, restart the local stack:
+
+```powershell
+npx supabase --workdir backend stop
+npx supabase --workdir backend start
+```
+
+In Supabase Auth's allowed redirect URLs, allow the Expo Go callback pattern `exp://**/--/auth/callback` (or the exact URL printed by the active Expo development server, such as `exp://192.168.1.20:8081/--/auth/callback`) and the built-app callback `reactnativerestaurantapp://auth/callback`. The Expo Go host/port can change; the app constructs it with `Linking.createURL`.
+
+Google Cloud and Supabase setup:
+
+1. Create or choose a Google Cloud project. Configure the OAuth consent screen as External and add your Google account as a test user while testing.
+2. Create an OAuth client ID with application type **Web application**.
+3. Add the authorized redirect URI `http://127.0.0.1:54321/auth/v1/callback` for local Supabase. For hosted Supabase use `https://<project-ref>.supabase.co/auth/v1/callback`.
+4. Put the client ID and secret in ignored `backend/.env` for local testing, or enter them in the hosted Supabase dashboard under **Authentication → Providers → Google**.
+5. Add the app callbacks above to Supabase's allowed redirect URLs.
+
+If Google reports `redirect_uri_mismatch`, make the Google authorized URI match the Supabase provider callback exactly (not the app callback). If it says `access blocked: app not verified`, keep the consent screen in Testing and add your account as a test user; production use requires Google's verification. If the browser returns to the app but no session is created, confirm the app callback is in Supabase's allowlist and that the app is using the PKCE callback code; restart local Supabase after provider configuration changes.
+
+Supabase automatically links a Google identity to an existing account when the email matches. The user sees the usual Google account picker/consent, then returns signed into the existing profile—there is no separate merge prompt. A customer stays a customer; an account whose exact profile email was promoted to admin gets the admin route. New Google profiles are customers and must complete delivery/contact fields before checkout.
+
+The user can browse and build a cart without signing in. Checkout prompts for sign-in; checkout intent and cart survive the OAuth browser round-trip/restart. Incomplete profiles are routed through **Complete your profile** before payment. Adding/saving a card is optional; the user can enter a new card in Paystack checkout.
+
+The local SQL regression test is [backend/tests/google_profile_and_checkout.sql](backend/tests/google_profile_and_checkout.sql). After the database is running and reset, run `npm run test:backend-google` to verify Google metadata handling and the `place_order` completeness gate.
+
 In another terminal run local Edge Functions:
 
 ```sh
@@ -149,5 +178,7 @@ Use Supabase Auth's configured email/password rate limits and CAPTCHA/abuse cont
 - `npm run db:reset` — local destructive reset/reseed; never points at hosted project.
 - `npm run admin:create` — create or update an operator-managed admin from ignored `.env.admin.local`; refuses remote Supabase URLs unless explicitly allowed.
 - `npm run test:admin-script` — unit tests for provisioner behavior and remote-target protection.
+- `npm run test:auth` — auth routing, mocked Google OAuth outcomes, and Complete Profile validation tests.
+- `npm run test:backend-google` — local SQL regression test for Google profile creation and the order completeness gate.
 - `npm run functions:serve` — serve functions using ignored local test env file.
 - `npm run test:backend` — local authenticated tests for signup role isolation, admin provisioning/idempotency, customer denials, and demotion, plus the existing backend checks.

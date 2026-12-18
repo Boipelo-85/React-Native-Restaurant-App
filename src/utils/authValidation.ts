@@ -9,6 +9,8 @@ export type RegistrationFields = {
 };
 
 export type RegistrationErrors = Partial<Record<keyof RegistrationFields | 'privacy', string>>;
+export type CompleteProfileFields = Pick<RegistrationFields, 'name' | 'surname' | 'contact_number' | 'address'>;
+export type CompleteProfileErrors = Partial<Record<keyof CompleteProfileFields, string>>;
 
 const personName = /^[\p{L}]+(?:[ '\-][\p{L}]+)*$/u;
 const emailAddress = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -29,6 +31,15 @@ export function validateSouthAfricanPhone(value: string): string | undefined {
 
 export function validateAddress(value: string): string | undefined {
   if (value.trim().length < 8) return 'Enter an address with at least 8 characters.';
+}
+
+export function validateCompleteProfile(fields: CompleteProfileFields): CompleteProfileErrors {
+  return {
+    name: validateName(fields.name, 'Name'),
+    surname: validateName(fields.surname, 'Surname'),
+    contact_number: validateSouthAfricanPhone(fields.contact_number),
+    address: validateAddress(fields.address),
+  };
 }
 
 export function validateEmail(value: string): string | undefined {

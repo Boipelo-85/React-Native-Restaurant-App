@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
+import { runGoogleOAuth } from '@/utils/googleOAuthFlow';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -213,19 +214,15 @@ export async function completeAuthRedirect(url: string): Promise<AuthSession | n
   return exchangeAuthCode(code);
 }
 
-export async function signInWithGoogle(redirectTo = Linking.createURL('auth/callback')): Promise<AuthSession | null> {
-  const { data, error } = await requireClient().auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo, skipBrowserRedirect: true },
-  });
-  if (error) throw error;
-  if (!data.url) throw new Error('Google sign-in could not be started.');
-  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (result.type === 'cancel' || result.type === 'dismiss') return null;
-  if (result.type !== 'success') throw new Error('Google sign-in could not be completed. Please try again.');
-  const session = await completeAuthRedirect(result.url);
-  if (!session) throw new Error('Google did not return a sign-in code. Please try again.');
-  return session;
+export async function signInWithGoogle(
+  redirectTo = Linking.createURL('auth/callback', { scheme: 'reactnativerestaurantapp' }),
+) {
+  const client = requireClient();
+  return runGoogleOAuth({
+    signInWithOAuth: (request) => client.auth.signInWithOAuth(request),
+    openAuthSessionAsync: (url, returnUrl) => WebBrowser.openAuthSessionAsync(url, returnUrl),
+    exchangeRedirect: completeAuthRedirect,
+  }, redirectTo);
 }
 
 export async function requestPasswordReset(email: string, redirectTo = Linking.createURL('auth/callback', { queryParams: { flow: 'recovery' } })): Promise<void> {

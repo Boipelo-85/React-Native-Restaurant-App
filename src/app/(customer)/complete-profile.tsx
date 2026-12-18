@@ -5,7 +5,7 @@ import { AppText as Text } from '@/components/common/AppText';
 import { AuthField } from '@/components/auth/AuthField';
 import { CustomerPage } from '@/components/customer/CustomerPage';
 import { getSignedInCustomer, updateCustomerProfile } from '@/services/customerAuthService';
-import { validateAddress, validateName, validateSouthAfricanPhone } from '@/utils/authValidation';
+import { validateCompleteProfile } from '@/utils/authValidation';
 
 export default function CompleteProfileScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
@@ -28,12 +28,7 @@ export default function CompleteProfileScreen() {
     return () => { active = false; };
   }, [next]);
 
-  const errors = {
-    name: validateName(form.name, 'Name'),
-    surname: validateName(form.surname, 'Surname'),
-    contact_number: validateSouthAfricanPhone(form.contact_number),
-    address: validateAddress(form.address),
-  };
+  const errors = validateCompleteProfile(form);
 
   async function save() {
     setSubmitted(true);

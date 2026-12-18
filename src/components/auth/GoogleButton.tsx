@@ -6,6 +6,7 @@ export function GoogleButton({ busy, onPress }: { busy: boolean; onPress: () => 
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Continue with Google"
+      accessibilityState={{ disabled: busy, busy }}
       disabled={busy}
       onPress={onPress}
       style={({ pressed }) => [styles.button, (pressed || busy) && styles.pressed]}

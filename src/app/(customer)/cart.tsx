@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
@@ -7,14 +7,17 @@ import { useCart } from '@/store/cart-context';
 import { formatCurrency } from '@/utils/formatCurrency';
 
 export default function CartScreen() {
-  const { items, subtotal, setQuantity, removeItem } = useCart();
+  const { items, subtotal, setQuantity, removeItem, isHydrated, persistenceError } = useCart();
   return (
     <CustomerPage>
       <Text style={styles.kicker}>YOUR ORDER</Text>
       <Text style={styles.title}>Your bag</Text>
       <Text style={styles.subtitle}>Review your picks before you check out.</Text>
+      {!!persistenceError && <Text accessibilityRole="alert" style={styles.storageError}>{persistenceError}</Text>}
 
-      {items.length === 0 ? (
+      {!isHydrated ? (
+        <ActivityIndicator color="#a74631" style={{ marginTop: 28 }} />
+      ) : items.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyIcon}>🛍️</Text>
           <Text style={styles.emptyTitle}>Your bag is waiting</Text>
@@ -58,6 +61,7 @@ const styles = StyleSheet.create({
   kicker: { color: '#a44a36', fontSize: 9, letterSpacing: 1.6, fontWeight: '800' },
   title: { color: '#302721', fontSize: 29, lineHeight: 36, fontWeight: '900', marginTop: 3 },
   subtitle: { color: '#82766c', fontSize: 12, marginTop: 5, marginBottom: 18 },
+  storageError: { color: '#9a382b', backgroundColor: '#fff0ef', fontSize: 11, lineHeight: 16, padding: 10, borderRadius: 9, marginBottom: 12 },
   empty: { alignItems: 'center', borderRadius: 20, backgroundColor: '#fff', padding: 28, marginTop: 12 },
   emptyIcon: { fontSize: 42, marginBottom: 11 },
   emptyTitle: { color: '#302721', fontSize: 18, fontWeight: '900' },

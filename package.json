@@ -47,6 +47,8 @@
     "lint": "expo lint",
     "db:reset": "npx supabase --workdir backend db reset",
     "functions:serve": "npx supabase --workdir backend functions serve --env-file ../.env.test.local",
+    "test:auth": "node --test tests/authRouting.test.mjs tests/googleOAuthFlow.test.mjs tests/authValidation.test.mjs",
+    "test:backend-google": "npx supabase --workdir backend db query --file tests/google_profile_and_checkout.sql",
     "test:routing": "node --test tests/authRouting.test.mjs",
     "test:admin-script": "node --test tests/createAdmin.test.mjs",
     "admin:create": "node scripts/create-admin.mjs",

@@ -12,7 +12,7 @@ import { useCart } from '@/store/cart-context';
 import { formatCurrency } from '@/utils/formatCurrency';
 
 export default function CheckoutScreen() {
-  const { items, subtotal, idempotencyKey, clearCart } = useCart();
+  const { items, subtotal, idempotencyKey, clearCart, isHydrated, persistenceError } = useCart();
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
   const [fulfillment, setFulfillment] = useState<'pickup' | 'delivery'>('pickup');
@@ -45,6 +45,7 @@ export default function CheckoutScreen() {
   }, []);
 
   async function submit() {
+    if (!isHydrated) { setError('Your bag is still being restored. Please wait a moment and try again.'); return; }
     if (!profile) { router.push({ pathname: '/login', params: { next: 'checkout' } }); return; }
     if (!customerProfileIsComplete(profile)) { router.push({ pathname: '/complete-profile', params: { next: 'checkout' } }); return; }
     if (!items.length) { setError('Your bag is empty. Add an item before checking out.'); return; }
@@ -109,9 +110,10 @@ export default function CheckoutScreen() {
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: saveCard }} onPress={() => setSaveCard((value) => !value)} style={styles.saveCardRow}><View style={[styles.saveCardBox, saveCard && styles.saveCardSelected]}>{saveCard ? <Text style={styles.saveCardCheck}>✓</Text> : null}</View><Text style={styles.hint}>Save this card securely with Paystack for future orders</Text></Pressable>
       </View>
     </>}
+    {!!persistenceError && <Text accessibilityRole="alert" style={styles.error}>{persistenceError}</Text>}
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {closed && <Text style={styles.closedNotice}>The restaurant is closed right now — orders are paused until it reopens.</Text>}
-    {items.length > 0 && profile && <Pressable disabled={busy || closed} onPress={() => void submit()} style={[styles.button, (busy || closed) && styles.disabled]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{closed ? 'Restaurant closed' : 'Place order and pay'}</Text>}</Pressable>}
+    {items.length > 0 && profile && <Pressable disabled={busy || closed || !isHydrated} onPress={() => void submit()} style={[styles.button, (busy || closed || !isHydrated) && styles.disabled]}>{busy || !isHydrated ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{closed ? 'Restaurant closed' : 'Place order and pay'}</Text>}</Pressable>}
     <Text style={styles.secure}>Secure checkout · Card details are handled by Paystack</Text>
   </CustomerPage>;
 }

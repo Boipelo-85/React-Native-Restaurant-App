@@ -1,5 +1,4 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import * as Linking from 'expo-linking';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
@@ -13,13 +12,18 @@ import {
   customerProfileIsComplete,
   signInCustomer,
   signInCustomerWithGoogle,
+  makeGoogleRedirectUri,
   type CustomerProfile,
 } from '@/services/customerAuthService';
+import { clearGoogleAuthIntent } from '@/utils/googleAuthIntent';
 import { validateLoginEmail } from '@/utils/authValidation';
-import { decideAuthDestination } from '@/utils/authRouting';
+import { decideAuthDestination, type AuthIntent } from '@/utils/authRouting';
+import { googleSignInErrorMessage } from '@/utils/googleOAuthFlow';
+import { useCart } from '@/store/cart-context';
 
 export default function SignInScreen() {
   const { next, email: initialEmail, expired, signOutError } = useLocalSearchParams<{ next?: string; email?: string; expired?: string; signOutError?: string }>();
+  const { persistBeforeExternalAuth } = useCart();
   const [email, setEmail] = useState(initialEmail ?? '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,12 +34,12 @@ export default function SignInScreen() {
   const passwordRef = useRef<TextInputInstance>(null);
   const emailError = touched ? validateLoginEmail(email) : undefined;
 
-  function routeForProfile(profile: CustomerProfile) {
+  function routeForProfile(profile: CustomerProfile, intent: AuthIntent = next === 'checkout' ? 'checkout' : 'home') {
     const decision = decideAuthDestination({
       authenticated: true,
       roleResolution: { status: 'resolved', role: profile.role },
       currentArea: 'auth',
-      intent: next === 'checkout' ? 'checkout' : 'home',
+      intent,
       incompleteGoogleProfile: !customerProfileIsComplete(profile),
     });
     if (decision.destination) router.replace(decision.destination);
@@ -62,15 +66,21 @@ export default function SignInScreen() {
     setGoogleBusy(true);
     setError('');
     try {
-      const callback = Linking.createURL('auth/callback', { queryParams: { next: next === 'checkout' ? 'checkout' : 'home' } });
-      const profile = await signInCustomerWithGoogle(callback);
-      if (!profile) {
+      const intent = next === 'checkout' ? 'checkout' : 'home';
+      if (intent === 'checkout') await persistBeforeExternalAuth();
+      const result = await signInCustomerWithGoogle(makeGoogleRedirectUri(), intent);
+      if (result.status === 'cancelled') {
         setError('Google sign-in was cancelled. You can try again when you are ready.');
         return;
       }
-      routeForProfile(profile);
+      if (result.status === 'dismissed') {
+        setError('The Google sign-in window was closed before sign-in finished. You can try again.');
+        return;
+      }
+      routeForProfile(result.profile, intent);
+      await clearGoogleAuthIntent();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Google sign-in failed. Please try again.');
+      setError(googleSignInErrorMessage(reason));
     } finally {
       setGoogleBusy(false);
     }

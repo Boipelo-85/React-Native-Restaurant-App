@@ -31,12 +31,13 @@ test('customer login defaults to home', () => {
   assert.deepEqual(decision.destination, { pathname: '/' });
 });
 
-test('customer login honors a saved checkout intent', () => {
+test('a complete Google customer with a saved checkout intent goes to checkout', () => {
   const decision = decideAuthDestination({
     authenticated: true,
     roleResolution: resolved('customer'),
     currentArea: 'auth',
     intent: 'checkout',
+    incompleteGoogleProfile: false,
   });
 
   assert.deepEqual(decision.destination, { pathname: '/checkout' });

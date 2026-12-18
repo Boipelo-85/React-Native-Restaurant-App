@@ -1,17 +1,17 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { useFonts } from 'expo-font';
-import * as SplashScreen from 'expo-splash-screen';
-import * as WebBrowser from 'expo-web-browser';
-import { useColorScheme } from 'react-native';
 import {
-  RobotoCondensed_400Regular,
-  RobotoCondensed_600SemiBold,
-  RobotoCondensed_700Bold,
-} from '@expo-google-fonts/roboto-condensed';
+    RobotoCondensed_400Regular,
+    RobotoCondensed_600SemiBold,
+    RobotoCondensed_700Bold,
+} from "@expo-google-fonts/roboto-condensed";
+import { useFonts } from "expo-font";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import * as WebBrowser from "expo-web-browser";
+import { useColorScheme } from "react-native";
 
-import { AnimatedSplashOverlay } from '@/components/common/animated-icon';
-import { CartProvider } from '@/store/cart-context';
-import { AuthProvider } from '@/hooks/useAuth';
+import { AnimatedSplashOverlay } from "@/components/common/animated-icon";
+import { AuthProvider } from "@/hooks/useAuth";
+import { CartProvider } from "@/store/cart-context";
 
 SplashScreen.preventAutoHideAsync();
 WebBrowser.maybeCompleteAuthSession();
@@ -27,7 +27,7 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <AuthProvider>
         <CartProvider>
           <AnimatedSplashOverlay />

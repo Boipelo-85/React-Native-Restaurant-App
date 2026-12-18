@@ -1,5 +1,4 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import * as Linking from 'expo-linking';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
@@ -15,10 +14,14 @@ import {
   registerCustomer,
   resendCustomerConfirmation,
   signInCustomerWithGoogle,
+  makeGoogleRedirectUri,
   type CustomerProfile,
 } from '@/services/customerAuthService';
 import { hasValidationErrors, validateRegistration, type RegistrationFields } from '@/utils/authValidation';
-import { decideAuthDestination } from '@/utils/authRouting';
+import { decideAuthDestination, type AuthIntent } from '@/utils/authRouting';
+import { googleSignInErrorMessage } from '@/utils/googleOAuthFlow';
+import { clearGoogleAuthIntent } from '@/utils/googleAuthIntent';
+import { useCart } from '@/store/cart-context';
 
 const emptyForm: RegistrationFields = {
   name: '', surname: '', contact_number: '', address: '', email: '', password: '', confirmPassword: '',
@@ -26,6 +29,7 @@ const emptyForm: RegistrationFields = {
 
 export default function SignUpScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
+  const { persistBeforeExternalAuth } = useCart();
   const [form, setForm] = useState(emptyForm);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -44,12 +48,12 @@ export default function SignUpScreen() {
   const errors = validateRegistration(form, acceptedPrivacy);
   const change = (field: keyof RegistrationFields, value: string) => setForm((current) => ({ ...current, [field]: value }));
 
-  function routeForProfile(profile: CustomerProfile) {
+  function routeForProfile(profile: CustomerProfile, intent: AuthIntent = next === 'checkout' ? 'checkout' : 'home') {
     const decision = decideAuthDestination({
       authenticated: true,
       roleResolution: { status: 'resolved', role: profile.role },
       currentArea: 'auth',
-      intent: next === 'checkout' ? 'checkout' : 'home',
+      intent,
       incompleteGoogleProfile: !customerProfileIsComplete(profile),
     });
     if (decision.destination) router.replace(decision.destination);
@@ -91,15 +95,21 @@ export default function SignUpScreen() {
     setError('');
     setNotice('');
     try {
-      const callback = Linking.createURL('auth/callback', { queryParams: { next: next === 'checkout' ? 'checkout' : 'home' } });
-      const profile = await signInCustomerWithGoogle(callback);
-      if (!profile) {
+      const intent = next === 'checkout' ? 'checkout' : 'home';
+      if (intent === 'checkout') await persistBeforeExternalAuth();
+      const result = await signInCustomerWithGoogle(makeGoogleRedirectUri(), intent);
+      if (result.status === 'cancelled') {
         setNotice('Google sign-in was cancelled. You can try again when you are ready.');
         return;
       }
-      routeForProfile(profile);
+      if (result.status === 'dismissed') {
+        setNotice('The Google sign-in window was closed before sign-in finished. You can try again.');
+        return;
+      }
+      routeForProfile(result.profile, intent);
+      await clearGoogleAuthIntent();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Google sign-in failed. Please try again.');
+      setError(googleSignInErrorMessage(reason));
     } finally {
       setGoogleBusy(false);
     }

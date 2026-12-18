@@ -23,9 +23,14 @@ port = 54323
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:8081"
-additional_redirect_urls = ["http://localhost:8081", "exp://127.0.0.1:8081", "exp://**", "reactnativerestaurantapp://**"]
+additional_redirect_urls = ["http://localhost:8081", "exp://127.0.0.1:8081", "exp://**", "exp://**/--/auth/callback", "reactnativerestaurantapp://auth/callback", "reactnativerestaurantapp://**"]
 jwt_expiry = 3600
 enable_signup = true
+
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
 
 [auth.email]
 enable_signup = true

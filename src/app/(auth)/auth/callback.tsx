@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/common/AppText';
 import { CustomerPage } from '@/components/customer/CustomerPage';
-import { completeCustomerAuthRedirect, customerProfileIsComplete } from '@/services/customerAuthService';
+import { completeCustomerAuthRedirect, customerProfileIsComplete, isGoogleSignInInProgress } from '@/services/customerAuthService';
 import { decideAuthDestination } from '@/utils/authRouting';
+import { clearGoogleAuthIntent, readGoogleAuthIntent } from '@/utils/googleAuthIntent';
+import { googleSignInErrorMessage } from '@/utils/googleOAuthFlow';
 
 export default function AuthCallbackScreen() {
   const params = useLocalSearchParams<{ code?: string; flow?: string; next?: string; error?: string; error_description?: string }>();
@@ -12,28 +14,38 @@ export default function AuthCallbackScreen() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (isGoogleSignInInProgress()) return;
     let active = true;
     const callbackUrl = new URL('reactnativerestaurantapp://auth/callback');
     for (const [key, value] of Object.entries({ code, flow, next, error: authError, error_description: errorDescription })) {
       if (typeof value === 'string') callbackUrl.searchParams.set(key, value);
     }
-    completeCustomerAuthRedirect(callbackUrl.toString()).then((profile) => {
-      if (!active || !profile) return;
-      if (flow === 'recovery') {
-        router.replace('/reset-password');
-      } else {
+    void (async () => {
+      try {
+        const profile = await completeCustomerAuthRedirect(callbackUrl.toString());
+        if (!profile) throw new Error('Google sign-in did not return a session.');
+        if (!active) return;
+        if (flow === 'recovery') {
+          router.replace('/reset-password');
+          await clearGoogleAuthIntent();
+          return;
+        }
+        const savedIntent = await readGoogleAuthIntent();
+        const intent = savedIntent ?? (next === 'checkout' ? 'checkout' : 'home');
         const decision = decideAuthDestination({
           authenticated: true,
           roleResolution: { status: 'resolved', role: profile.role },
           currentArea: 'auth',
-          intent: next === 'checkout' ? 'checkout' : 'home',
+          intent,
           incompleteGoogleProfile: !customerProfileIsComplete(profile),
         });
         if (decision.destination) router.replace(decision.destination);
+        await clearGoogleAuthIntent();
+      } catch (reason) {
+        await clearGoogleAuthIntent();
+        if (active) setError(googleSignInErrorMessage(reason));
       }
-    }).catch((reason) => {
-      if (active) setError(reason instanceof Error ? reason.message : 'We could not finish sign-in. Please try again.');
-    });
+    })();
     return () => { active = false; };
   }, [authError, code, errorDescription, flow, next]);
 
