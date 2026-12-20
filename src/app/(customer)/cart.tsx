@@ -1,5 +1,6 @@
 import { Link } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { AppText as Text } from '@/components/common/AppText';
 
 import { CustomerPage } from '@/components/customer/CustomerPage';
@@ -28,7 +29,11 @@ export default function CartScreen() {
         {items.map((item) => {
           const unit = item.food.price + item.options.reduce((sum, option) => sum + option.price, 0);
           return <View style={styles.item} key={item.cartLineId}>
-            <View style={styles.art}><Text style={styles.artEmoji}>🍽️</Text></View>
+            <View style={styles.art}>
+              {item.food.imageUrl
+                ? <Image source={{ uri: item.food.imageUrl }} style={styles.artImage} contentFit="cover" transition={180} accessibilityLabel={`${item.food.name} photo`} />
+                : <Text style={styles.artEmoji}>🍽️</Text>}
+            </View>
             <View style={styles.itemDetails}>
               <View style={styles.itemHeading}><Text style={styles.itemName}>{item.food.name}</Text><Text style={styles.itemPrice}>{formatCurrency(unit * item.quantity)}</Text></View>
               {!!item.options.length && <Text style={styles.optionText}>{item.options.map((option) => option.name).join(' · ')}</Text>}
@@ -68,6 +73,7 @@ const styles = StyleSheet.create({
   emptyCopy: { color: '#82766c', fontSize: 12, lineHeight: 19, textAlign: 'center', marginTop: 6, maxWidth: 250 },
   item: { backgroundColor: '#fff', borderRadius: 17, borderWidth: 1, borderColor: '#eee7de', padding: 12, marginBottom: 11, flexDirection: 'row', gap: 12 },
   art: { width: 66, height: 66, borderRadius: 13, backgroundColor: '#eee2d3', justifyContent: 'center', alignItems: 'center' },
+  artImage: { width: '100%', height: '100%', borderRadius: 13 },
   artEmoji: { fontSize: 29 },
   itemDetails: { flex: 1 },
   itemHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
